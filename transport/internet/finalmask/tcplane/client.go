@@ -49,6 +49,8 @@ const (
 	maxBackoff = time.Second
 	// the lane rate never drops below this after failed dials
 	minDialRate = 5
+	// closeWait is how long Close waits for the last datagrams to go out
+	closeWait = 300 * time.Millisecond
 )
 
 type clientLane struct {
@@ -129,8 +131,9 @@ type clientConn struct {
 	readAddr atomic.Pointer[net.Addr]
 	rd       *deadline
 
-	closeOnce sync.Once
-	closeCh   chan struct{}
+	closeOnce  sync.Once
+	closeCh    chan struct{}
+	writerDone chan struct{}
 }
 
 func newClientConn(ctx context.Context, c *Config, dest *xnet.Destination, dialer *internet.MaskDialer) (*clientConn, error) {
@@ -156,6 +159,8 @@ func newClientConn(ctx context.Context, c *Config, dest *xnet.Destination, diale
 		readCh:   make(chan []byte, readQueue),
 		rd:       newDeadline(),
 		closeCh:  make(chan struct{}),
+
+		writerDone: make(chan struct{}),
 	}
 	rand.Read(cc.sessID[:])
 	var any net.Addr = &net.UDPAddr{IP: net.IPv4zero}
@@ -565,6 +570,7 @@ func (c *clientConn) writer() {
 	flush := time.Duration(c.cfg.Flush) * time.Millisecond
 	var carry []byte
 	batch := make([]byte, 0, headerLen+2+maxFrame)
+	defer close(c.writerDone)
 	for {
 		var p []byte
 		if carry != nil {
@@ -573,6 +579,7 @@ func (c *clientConn) writer() {
 			select {
 			case p = <-c.outCh:
 			case <-c.closeCh:
+				c.farewell(nil, nil)
 				return
 			}
 		}
@@ -592,6 +599,7 @@ func (c *clientConn) writer() {
 					break collect
 				case <-c.closeCh:
 					timer.Stop()
+					c.farewell(batch, nil)
 					return
 				}
 			}
@@ -600,6 +608,7 @@ func (c *clientConn) writer() {
 		l := c.upLane()
 		if l == nil {
 			if c.closed() {
+				c.farewell(batch, carry)
 				return
 			}
 			errors.LogDebug(context.Background(), "tcplane: no lane ready, dropped datagrams")
@@ -617,6 +626,61 @@ func (c *clientConn) writer() {
 			l.dead.Store(true)
 		}
 	}
+}
+
+// farewell sends what is left when the connection closes: the frames in batch,
+// then carry and the queue. Above all that is the QUIC CONNECTION_CLOSE,
+// without which the server keeps the connection and all its streams until
+// they time out.
+func (c *clientConn) farewell(batch, carry []byte) {
+	if carry != nil {
+		batch = appendFrame(batch, carry)
+	}
+	for more := true; more && len(batch) < maxFrame; {
+		select {
+		case p := <-c.outCh:
+			batch = appendFrame(batch, p)
+		default:
+			more = false
+		}
+	}
+	if len(batch) == 0 {
+		return
+	}
+	// a lane that has carried nothing yet is the surest to get through
+	var l *clientLane
+	c.mu.Lock()
+	for len(c.upReady) > 0 && l == nil {
+		if r := c.upReady[0]; !r.dead.Load() {
+			l = r
+		} else {
+			go resetClose(r.conn)
+		}
+		c.upReady = c.upReady[1:]
+	}
+	if l == nil && c.current != nil && !c.current.dead.Load() {
+		l, c.current = c.current, nil
+	}
+	// after an idle spell only down lanes are left; the server reads those too
+	for i := len(c.down) - 1; i >= 0 && l == nil; i-- {
+		if d := c.down[i]; !d.dead.Load() && !d.ended.Swap(true) {
+			l = d
+			l.hdrSent = true
+			c.down = append(c.down[:i], c.down[i+1:]...)
+		}
+	}
+	c.mu.Unlock()
+	if l == nil {
+		return
+	}
+	if !l.hdrSent {
+		l.hdrSent = true
+		batch = append(append(make([]byte, 0, headerLen+len(batch)), l.header[:]...), batch...)
+	}
+	_ = l.conn.SetWriteDeadline(time.Now().Add(closeWait))
+	_, _ = l.conn.Write(batch)
+	// not resetClose: a RST can overtake the data
+	_ = l.conn.Close()
 }
 
 func (c *clientConn) WriteTo(p []byte, addr net.Addr) (int, error) {
@@ -658,6 +722,10 @@ func (c *clientConn) Close() error {
 	c.closeOnce.Do(func() {
 		close(c.closeCh)
 		c.cancel()
+		select {
+		case <-c.writerDone:
+		case <-time.After(closeWait):
+		}
 		c.mu.Lock()
 		if c.refill != nil {
 			c.refill.Stop()

@@ -26,14 +26,35 @@ const (
 	maxPending  = 512
 )
 
+// laneSlack is how much longer than the client the server keeps a used lane.
+//
+// The client ends its lanes with a RST. A firewall that has cut the lane's
+// upstream, which is what lanes are for, drops that too, so on such a path
+// the server hears nothing of almost any lane's end.
+const laneSlack = 4 * time.Second
+
+// writeBuffers has the buffers of the lanes that are writing right now. Most
+// lanes of a busy server are not: up lanes hardly ever carry anything back,
+// and many of the others are dead without the server knowing yet.
+var writeBuffers = sync.Pool{New: func() any {
+	b := make([]byte, 0, writeBufferSize)
+	return &b
+}}
+
+// writeBufferSize fits a write of coalesceLimit that a usual datagram goes over.
+const writeBufferSize = coalesceLimit + 2048
+
 type serverLane struct {
 	conn   net.Conn
-	sendCh chan []byte
 	done   chan struct{}
 	once   sync.Once
 	ip     string
 	role   byte
 	budget int64 // down lanes: bytes the client allows, 0 = no limit
+
+	queueMu sync.Mutex
+	queue   [][]byte
+	writing bool // a goroutine is in write
 
 	// guarded by serverSession.mu
 	sent int64
@@ -56,7 +77,61 @@ func (l *serverLane) alive() bool {
 	}
 }
 
+// enqueue has b sent on the lane, and reports false if its queue is full.
+func (l *serverLane) enqueue(b []byte) bool {
+	l.queueMu.Lock()
+	defer l.queueMu.Unlock()
+	if len(l.queue) >= laneQueue {
+		return false
+	}
+	l.queue = append(l.queue, b)
+	if !l.writing {
+		l.writing = true
+		go l.write()
+	}
+	return true
+}
+
+// write sends what is queued, several datagrams per write when they pile up,
+// and ends when nothing is left.
+func (l *serverLane) write() {
+	buf := writeBuffers.Get().(*[]byte)
+	defer func() {
+		if cap(*buf) == writeBufferSize {
+			writeBuffers.Put(buf)
+		}
+	}()
+	for {
+		batch := (*buf)[:0]
+		l.queueMu.Lock()
+		if len(l.queue) == 0 || !l.alive() {
+			l.queue = nil
+			l.writing = false
+			l.queueMu.Unlock()
+			return
+		}
+		n := 0
+		for n < len(l.queue) && len(batch) < coalesceLimit {
+			batch = appendFrame(batch, l.queue[n])
+			l.queue[n] = nil
+			n++
+		}
+		l.queue = l.queue[n:]
+		l.queueMu.Unlock()
+		*buf = batch
+
+		_ = l.conn.SetWriteDeadline(time.Now().Add(serverWrite))
+		if _, err := l.conn.Write(batch); err != nil {
+			l.close()
+		}
+	}
+}
+
 type serverSession struct {
+	// how long the server waits for the client to end a down lane it sent
+	// on, 0 = until maxLife
+	downWait time.Duration
+
 	id   sessionID
 	addr *net.UDPAddr
 	key  string
@@ -106,11 +181,10 @@ func (s *serverSession) sendDownLocked(b []byte) bool {
 		if l.budget > 0 && l.sent+n > l.budget {
 			// spent: tell the client, which opens another
 			l.full = true
-			select {
-			case l.sendCh <- []byte{}:
-			default:
+			if !l.enqueue([]byte{}) {
 				l.close()
 			}
+			_ = l.conn.SetReadDeadline(time.Now().Add(laneSlack))
 			continue
 		}
 		if best == nil || l.sent < best.sent {
@@ -120,12 +194,13 @@ func (s *serverSession) sendDownLocked(b []byte) bool {
 	if best == nil {
 		return false
 	}
-	select {
-	case best.sendCh <- b:
-		best.sent += n
-	default:
-		// lane backed up: drop, as a full UDP socket buffer would
+	if best.sent == 0 && s.downWait > 0 {
+		_ = best.conn.SetReadDeadline(time.Now().Add(s.downWait))
 	}
+	if best.enqueue(b) {
+		best.sent += n
+	}
+	// else the lane is backed up: drop, as a full UDP socket buffer would
 	return true
 }
 
@@ -167,10 +242,7 @@ func (s *serverSession) flushTimer() {
 	i := 0
 	for ; i < len(s.pending) && now.Sub(s.pending[i].at) >= pendingWait; i++ {
 		if fallback != nil {
-			select {
-			case fallback.sendCh <- s.pending[i].b:
-			default:
-			}
+			fallback.enqueue(s.pending[i].b)
 		}
 	}
 	clear(s.pending[:i])
@@ -190,6 +262,10 @@ type serverConn struct {
 	keys      *keys
 	listeners []net.Listener
 	local     net.Addr
+
+	// how long a lane is kept: an up lane after its last datagram, a down lane
+	// after the first one sent on it (0 = until maxLife)
+	upWait, downWait time.Duration
 
 	mu       sync.Mutex
 	sessions map[sessionID]*serverSession
@@ -231,6 +307,11 @@ func newServerConn(ctx context.Context, c *Config, addr net.Addr, listen interne
 		readCh:   make(chan inPacket, readQueue),
 		rd:       newDeadline(),
 		closeCh:  make(chan struct{}),
+	}
+	ms := func(v int64) time.Duration { return time.Duration(v) * time.Millisecond }
+	sc.upWait = ms(c.LifeMax+c.Grace) + laneSlack
+	if c.DownLife > 0 {
+		sc.downWait = ms(c.DownLife) + laneSlack
 	}
 	for _, p := range ports {
 		l, err := listen(ctx, &net.TCPAddr{IP: ip, Port: int(p)})
@@ -318,12 +399,17 @@ func (s *serverConn) handle(conn net.Conn) {
 		resetClose(conn)
 		return
 	}
-	_ = conn.SetReadDeadline(time.Time{})
+	// The deadline ends lanes whose client is gone. A down lane gets one when
+	// it is first sent on: until then an idle client may keep it for maxLife.
+	if h.role == roleUp {
+		_ = conn.SetReadDeadline(time.Now().Add(s.upWait))
+	} else {
+		_ = conn.SetReadDeadline(time.Time{})
+	}
 
 	ip, first := remoteIP(conn)
 	lane := &serverLane{
 		conn:   conn,
-		sendCh: make(chan []byte, laneQueue),
 		done:   make(chan struct{}),
 		ip:     ip,
 		role:   h.role,
@@ -338,13 +424,15 @@ func (s *serverConn) handle(conn net.Conn) {
 		t := time.AfterFunc(ml, lane.close)
 		defer t.Stop()
 	}
-	go s.writeLane(lane)
 
 	var lb [2]byte
 	for {
 		p, err := readFrame(conn, lb[:])
 		if err != nil {
 			break
+		}
+		if h.role == roleUp {
+			_ = conn.SetReadDeadline(time.Now().Add(s.upWait))
 		}
 		sess.reply.Store(lane)
 		select {
@@ -398,7 +486,7 @@ func (s *serverConn) addLane(id sessionID, nonce [8]byte, lane *serverLane, firs
 			copy(ip[8:], id[:])
 			addr = &net.UDPAddr{IP: ip, Port: 1}
 		}
-		sess = &serverSession{id: id, addr: addr, key: addr.String()}
+		sess = &serverSession{id: id, addr: addr, key: addr.String(), downWait: s.downWait}
 		s.sessions[id] = sess
 		s.byAddr[sess.key] = sess
 		errors.LogDebug(context.Background(), "tcplane: new session from ", lane.ip, " as ", sess.key)
@@ -431,34 +519,6 @@ func (s *serverConn) removeLane(sess *serverSession, lane *serverLane) {
 	}
 	sess.last = time.Now()
 	sess.mu.Unlock()
-}
-
-// writeLane sends queued datagrams, several per write when they pile up.
-func (s *serverConn) writeLane(l *serverLane) {
-	buf := make([]byte, 0, coalesceLimit+2+maxFrame)
-	for {
-		var p []byte
-		select {
-		case p = <-l.sendCh:
-		case <-l.done:
-			return
-		}
-		buf = appendFrame(buf[:0], p)
-	more:
-		for len(buf) < coalesceLimit {
-			select {
-			case p = <-l.sendCh:
-				buf = appendFrame(buf, p)
-			default:
-				break more
-			}
-		}
-		_ = l.conn.SetWriteDeadline(time.Now().Add(serverWrite))
-		if _, err := l.conn.Write(buf); err != nil {
-			l.close()
-			return
-		}
-	}
 }
 
 func (s *serverConn) clean() {

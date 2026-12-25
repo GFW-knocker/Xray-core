@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	gonet "net"
 	"sync"
 	"sync/atomic"
@@ -450,5 +451,150 @@ func TestServerBurstWaitsForDownLanes(t *testing.T) {
 		if _, _, err := c.ReadFrom(b); err != nil {
 			t.Fatalf("datagram %d of %d never came: %v", i, N, err)
 		}
+	}
+}
+
+func listenTCP(_ context.Context, a net.Addr) (net.Listener, error) {
+	return gonet.Listen("tcp", a.String())
+}
+
+// lastWords closes a client right after a small datagram, as QUIC does with
+// its CONNECTION_CLOSE, and reports whether the server got it.
+func lastWords(t *testing.T, before func(c *clientConn)) {
+	t.Helper()
+	cfg := testConfig()
+	cfg.Flush = 10
+	srv, err := newServerConn(t.Context(), cfg, &gonet.TCPAddr{IP: gonet.IPv4(127, 0, 0, 1)}, listenTCP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	c, _ := newClient(t, cfg, srv.LocalAddr().(*gonet.UDPAddr).Port)
+	b := make([]byte, 64)
+	c.WriteTo([]byte("hello"), nil)
+	srv.SetReadDeadline(time.Now().Add(3 * time.Second))
+	if _, _, err := srv.ReadFrom(b); err != nil {
+		t.Fatal(err)
+	}
+	before(c)
+	c.WriteTo([]byte("goodbye"), nil)
+	start := time.Now()
+	c.Close()
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("Close took %v", d)
+	}
+	srv.SetReadDeadline(time.Now().Add(2 * time.Second))
+	n, _, err := srv.ReadFrom(b)
+	if err != nil || string(b[:n]) != "goodbye" {
+		t.Fatalf("server got %q, %v; want the last datagram before Close", b[:n], err)
+	}
+}
+
+func TestCloseSendsWhatIsQueued(t *testing.T) {
+	for i := 0; i < 10; i++ {
+		lastWords(t, func(*clientConn) {})
+	}
+}
+
+func TestCloseAfterIdleUsesADownLane(t *testing.T) {
+	lastWords(t, func(c *clientConn) {
+		waitFor(t, "a down lane", func() bool {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			return len(c.down) > 0 && c.dialingUp == 0
+		})
+		// the server has reset the unused up lanes by then
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		for _, l := range c.upReady {
+			l.dead.Store(true)
+		}
+		if c.current != nil {
+			c.current.dead.Store(true)
+		}
+		c.failures, c.retryAt = 9, time.Now().Add(time.Minute) // and no new one connects
+	})
+}
+
+func waitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(3 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("timed out waiting for ", what)
+		}
+	}
+}
+
+// TestLanesEndWithoutReset has a peer whose resets never arrive, as behind a
+// firewall that has cut the lanes' upstream. The server must let go of the
+// lanes it used by itself, well before maxLife, and keep an unused down lane.
+func TestLanesEndWithoutReset(t *testing.T) {
+	t.Parallel()
+	cfg := testConfig()
+	cfg.LifeMin, cfg.LifeMax, cfg.Grace, cfg.DownLife, cfg.MaxLife = 100, 100, 100, 100, 60000
+	srv, err := newServerConn(t.Context(), cfg, &gonet.TCPAddr{IP: gonet.IPv4(127, 0, 0, 1)}, listenTCP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	k := newKeys(cfg.Password)
+	open := func(n, role byte, budget uint32, data string) gonet.Conn {
+		conn, err := gonet.Dial("tcp", srv.listeners[0].Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.Close() })
+		b := make([]byte, headerLen)
+		k.seal(b, laneHeader{nonce: [8]byte{n}, session: sessionID{1}, role: role, budget: budget})
+		if data != "" {
+			b = appendFrame(b, []byte(data))
+		}
+		conn.Write(b)
+		return conn
+	}
+	lanes := func() int {
+		srv.mu.Lock()
+		defer srv.mu.Unlock()
+		n := 0
+		for _, c := range srv.perIP {
+			n += c
+		}
+		return n
+	}
+	open(1, roleUp, 0, "up")
+	b := make([]byte, 64)
+	srv.SetReadDeadline(time.Now().Add(3 * time.Second))
+	_, addr, err := srv.ReadFrom(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	open(2, roleDown, 0, "")
+	waitFor(t, "the down lane", func() bool { return lanes() == 2 })
+	srv.WriteTo([]byte("one"), addr) // the only down lane: used
+	open(3, roleDown, 0, "")
+	waitFor(t, "the unused down lane", func() bool { return lanes() == 3 })
+	time.Sleep(laneSlack + 1500*time.Millisecond)
+	if n := lanes(); n != 1 {
+		t.Fatalf("%d lanes left, want only the unused down lane", n)
+	}
+}
+
+// TestIdleLanesHoldNoBuffer: a server has thousands of lanes that never write.
+func TestIdleLanesHoldNoBuffer(t *testing.T) {
+	l := &serverLane{done: make(chan struct{})}
+	a, b := gonet.Pipe()
+	defer a.Close()
+	l.conn = b
+	go io.Copy(io.Discard, a)
+	for i := 0; i < 1000; i++ {
+		l.enqueue(make([]byte, 100))
+	}
+	waitFor(t, "the writer to end", func() bool {
+		l.queueMu.Lock()
+		defer l.queueMu.Unlock()
+		return !l.writing && l.queue == nil
+	})
+	if !l.alive() {
+		t.Fatal("lane closed")
 	}
 }
