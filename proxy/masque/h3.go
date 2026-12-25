@@ -308,8 +308,11 @@ func (h *Handler) dialH3(ctx context.Context) (*h3Tunnel, error) {
 		return quicTr.DialEarly(ctx, remote, tlsConfig, cfg)
 	})
 	if err != nil {
-		quicTr.Close()
+		// The socket first: quicTr.Close waits for the read from it to return,
+		// and neither a chained connection nor a udphop mask whose outbound is
+		// closing honours the deadline it sets to get there.
 		pktConn.Close()
+		quicTr.Close()
 		return nil, errors.New("masque: failed to open QUIC to ", h.endpoint).Base(err)
 	}
 

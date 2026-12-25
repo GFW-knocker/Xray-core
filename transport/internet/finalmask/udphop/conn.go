@@ -78,6 +78,7 @@ type udpHopConn struct {
 	readDeadline  time.Time
 	writeDeadline time.Time
 
+	dest      net.Destination // what the first port was dialed to
 	pre       net.PacketConn
 	cur       net.PacketConn
 	addr      *net.UDPAddr
@@ -135,6 +136,7 @@ func NewUDPHopConn(ctx context.Context, c *Config, dest *net.Destination, dialer
 		packetsMax:  c.PacketsMax,
 		curSt:       &sockState{},
 
+		dest:   *dest,
 		cur:    cur,
 		addr:   addr,
 		readCh: make(chan packet),
@@ -162,6 +164,20 @@ func (c *udpHopConn) run() {
 	}
 }
 
+// nextDest is where a new port is dialed to: the address the first one got, so
+// that a domain is not resolved again. Through another outbound (dialerProxy)
+// there is no address, only the destination that outbound was given.
+func (c *udpHopConn) nextDest() net.Destination {
+	next := net.UDPDestination(net.IPAddress(c.addr.IP), net.Port(c.addr.Port))
+	if c.addr.IP.IsUnspecified() {
+		next.Address = c.dest.Address
+	}
+	if next.Port == 0 {
+		next.Port = c.dest.Port
+	}
+	return next
+}
+
 func (c *udpHopConn) hop() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -179,7 +195,7 @@ func (c *udpHopConn) hop() {
 		}
 	}
 	if c.local {
-		conn, _, err := c.dialer.DialUDP(c.ctx, net.UDPDestination(net.IPAddress(c.addr.IP), net.Port(c.addr.Port)))
+		conn, _, err := c.dialer.DialUDP(c.ctx, c.nextDest())
 		if err != nil {
 			c.addr.IP = oldIP
 			c.addr.Port = oldPort
@@ -212,7 +228,7 @@ func (c *udpHopConn) rotateLocked() {
 	c.sent = 0
 	c.limit = crypto.RandBetween(c.packetsMin, c.packetsMax+1)
 
-	conn, _, err := c.dialer.DialUDP(c.ctx, net.UDPDestination(net.IPAddress(c.addr.IP), net.Port(c.addr.Port)))
+	conn, _, err := c.dialer.DialUDP(c.ctx, c.nextDest())
 	if err != nil {
 		errors.LogErrorInner(context.Background(), err, "hop err")
 		return

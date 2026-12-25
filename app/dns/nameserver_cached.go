@@ -73,7 +73,14 @@ func fetch(ctx context.Context, s CachedNameserver, fqdn string, option dns.IPOp
 	// Shared singleflight lookup runs within the DNS server lifecycle and its own timeout
 	// so canceling one caller does not abort the query for other concurrent waiters.
 	ch := s.getCacheController().requestGroup.DoChan(key, func() (any, error) {
-		sharedCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
+		// GFW-knocker: but not past the deadline of the caller it was sent for.
+		// Upstream keeps it for 8 s, and a retry joins it instead of sending a
+		// new packet, so one lost packet blocks the name for that long.
+		deadline, ok := ctx.Deadline()
+		if !ok {
+			deadline = time.Now().Add(8 * time.Second)
+		}
+		sharedCtx, cancel := context.WithDeadline(context.WithoutCancel(ctx), deadline)
 		defer cancel()
 		if server, ok := ctx.Value(dnsKey{}).(*DNS); ok {
 			defer context.AfterFunc(server.ctx, cancel)()
@@ -82,6 +89,9 @@ func fetch(ctx context.Context, s CachedNameserver, fqdn string, option dns.IPOp
 	})
 	select {
 	case <-ctx.Done():
+		if go_errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			s.getCacheController().requestGroup.Forget(key) // a retry must not join what just timed out
+		}
 		return nil, 0, ctx.Err()
 	case res := <-ch:
 		ret := res.Val.(result)

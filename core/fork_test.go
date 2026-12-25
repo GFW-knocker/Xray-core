@@ -41,7 +41,13 @@ func TestOldRAWSettings(t *testing.T) {
 // startOutbound runs an instance whose only outbound is this one, tagged "out".
 func startOutbound(t *testing.T, outbound string) *core.Instance {
 	t.Helper()
-	instance, err := core.StartInstance("json", []byte(`{"log": {"loglevel": "none"}, "outbounds": [{"tag": "out", `+outbound+`}]}`))
+	return startOutboundWithHost(t, outbound, "127.0.0.1")
+}
+
+// startOutboundWithHost is startOutbound with an address for echo.test in its DNS.
+func startOutboundWithHost(t *testing.T, outbound, host string) *core.Instance {
+	t.Helper()
+	instance, err := core.StartInstance("json", []byte(`{"log": {"loglevel": "none"}, "dns": {"hosts": {"echo.test": "`+host+`"}, "servers": ["localhost"]}, "outbounds": [{"tag": "out", `+outbound+`}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,5 +125,54 @@ func TestRemoveOutboundEndsConnections(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Error("the connection outlived its outbound")
+	}
+}
+
+// MahsaNG measures delays with a second instance while the first one is the
+// VPN. The first keeps its own dialerProxy outbounds and DNS all along, also
+// when the second one has no such outbound.
+func TestSecondInstanceLeavesTheFirstAlone(t *testing.T) {
+	server, port := listenTCP(t)
+	go func() {
+		for {
+			conn, err := server.Accept()
+			if err != nil {
+				return
+			}
+			go io.Copy(conn, conn)
+		}
+	}()
+	const (
+		allow    = `"finalRules": [{"action": "allow"}]`
+		plain    = `"protocol": "freedom", "settings": {` + allow + `}`
+		chained  = plain + `, "streamSettings": {"sockopt": {"dialerProxy": "fragment"}}}, {"tag": "fragment", ` + plain
+		resolves = `"protocol": "freedom", "settings": {` + allow + `, "domainStrategy": "ForceIPv4"}`
+	)
+	for _, tc := range []struct {
+		name, vpn, test string
+		target          net.Address
+	}{
+		{"dialerProxy", chained, chained, net.LocalHostIP},
+		{"dialerProxy the other lacks", chained, plain, net.LocalHostIP},
+		{"DNS", resolves, resolves, net.DomainAddress("echo.test")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			vpn := startOutbound(t, tc.vpn)
+			works := func(when string) {
+				t.Helper()
+				conn, err := core.Dial(t.Context(), vpn, net.TCPDestination(tc.target, port))
+				common.Must(err)
+				defer conn.Close()
+				common.Must2(conn.Write([]byte("hi")))
+				if _, err := io.ReadFull(conn, make([]byte, 2)); err != nil {
+					t.Errorf("%s: %v", when, err)
+				}
+			}
+			works("alone")
+			test := startOutboundWithHost(t, tc.test, "0.0.0.1") // nothing answers there
+			works("next to a second instance")
+			common.Must(test.Close())
+			works("after the second instance closed")
+		})
 	}
 }

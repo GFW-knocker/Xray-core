@@ -19,6 +19,7 @@ import (
 	xlog "github.com/GFW-knocker/Xray-core/common/log"
 	"github.com/GFW-knocker/Xray-core/common/version"
 	"github.com/GFW-knocker/Xray-core/core/configpb"
+	"github.com/GFW-knocker/Xray-core/transport/internet"
 )
 
 // Instance owns the application components of an Xray server.
@@ -134,6 +135,7 @@ func (s *Instance) closeLocked() error {
 	s.closed = true
 	s.running.Store(false)
 	s.cancel()
+	internet.ReleaseSystemDialer(s.Outbound)
 	var errs []error
 	for i := len(s.components) - 1; i >= 0; i-- {
 		errs = append(errs, s.components[i].Close())

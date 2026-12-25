@@ -215,3 +215,35 @@ func TestPacketLocalOutlivesItsRequest(t *testing.T) {
 		t.Fatalf("rotated without an owner: port %d then %d, %d dials", last, again, *dials)
 	}
 }
+
+// Through another outbound the first dial reports no address (0.0.0.0:0). The
+// following ones still have to name the server.
+func TestPacketLocalThroughAnotherOutbound(t *testing.T) {
+	server := listenServer(t)
+	dialer, _ := loopbackDialer(t, server.LocalAddr().(*gonet.UDPAddr))
+	socket := dialer.DialUDP
+	var asked []net.Destination
+	dialer.DialUDP = func(ctx context.Context, dest net.Destination) (net.PacketConn, net.Addr, error) {
+		asked = append(asked, dest)
+		conn, _, err := socket(ctx, dest)
+		return conn, &gonet.UDPAddr{IP: gonet.IPv4zero}, err
+	}
+	want := net.UDPDestination(net.DomainAddress("server.example"), 443)
+	dest := want
+	pc, err := NewUDPHopConn(t.Context(), &Config{PacketLocal: true, PacketsMin: 1, PacketsMax: 1, IntervalMin: 30, IntervalMax: 30}, &dest, dialer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+	for i := 0; i < 4; i++ {
+		pc.WriteTo([]byte{1}, nil) // the address is the outbound's business, only the dials count here
+	}
+	if len(asked) != 4 {
+		t.Fatalf("%d dials, want 4", len(asked))
+	}
+	for i, got := range asked {
+		if got != want {
+			t.Errorf("dial %d went to %v, want %v", i, got, want)
+		}
+	}
+}

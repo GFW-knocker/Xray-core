@@ -19,6 +19,7 @@ type XmuxConn interface {
 type XmuxClient struct {
 	XmuxConn     XmuxConn
 	Running      atomic.Int32
+	holds        atomic.Int32 // see Hold
 	leftUsage    int32
 	LeftRequests atomic.Int32
 	UnreusableAt time.Time
@@ -34,9 +35,23 @@ func (c *XmuxClient) DoneRunning() {
 	c.maybeClose()
 }
 
+// Hold keeps the XmuxConn open until Release, without counting for maxConcurrency.
+//
+// GFW-knocker: a packet-up upload moves on to other clients while it runs and
+// is not in their Running. Upstream closes such a client under its POSTs once
+// it is worn out, which cuts long uploads since Close cancels requests (#7582).
+func (c *XmuxClient) Hold() {
+	c.holds.Add(1)
+}
+
+func (c *XmuxClient) Release() {
+	c.holds.Add(-1)
+	c.maybeClose()
+}
+
 // close the XmuxConn if it is not used and has no running requests
 func (c *XmuxClient) maybeClose() {
-	if c.NotUsed.Load() && c.Running.Load() <= 0 {
+	if c.NotUsed.Load() && c.Running.Load() <= 0 && c.holds.Load() <= 0 {
 		common.Close(c.XmuxConn)
 	}
 }

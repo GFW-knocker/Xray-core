@@ -54,12 +54,8 @@ func DestIpAddress() net.IP {
 	return effectiveSystemDialer.DestIpAddress()
 }
 
-var (
-	dnsClient dns.Client
-	obm       outbound.Manager
-)
-
 func LookupForIP(ctx context.Context, domain string, strategy DomainStrategy, localAddr net.Address) ([]net.IP, error) {
+	dnsClient, _ := systemServices(ctx)
 	if dnsClient == nil {
 		return nil, errors.New("DNS client not initialized")
 	}
@@ -245,6 +241,7 @@ func DialSystem(ctx context.Context, dest net.Destination, sockopt *SocketConfig
 	}
 
 	if len(sockopt.DialerProxy) > 0 {
+		_, obm := systemServices(ctx)
 		if obm == nil {
 			return nil, errors.New("there is no outbound manager for dialerProxy")
 		}
@@ -256,11 +253,6 @@ func DialSystem(ctx context.Context, dest net.Destination, sockopt *SocketConfig
 	}
 
 	return effectiveSystemDialer.Dial(ctx, src, dest, sockopt)
-}
-
-func InitSystemDialer(dc dns.Client, om outbound.Manager) {
-	dnsClient = dc
-	obm = om
 }
 
 var skippedDNSServers atomic.Pointer[[]netip.Addr]
