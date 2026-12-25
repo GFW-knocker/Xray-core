@@ -16,9 +16,8 @@ import (
 	"time"
 
 	"github.com/GFW-knocker/Xray-core/common/crypto"
+	"github.com/GFW-knocker/Xray-core/common/http2"
 	"github.com/GFW-knocker/Xray-core/common/session"
-	utls "github.com/refraction-networking/utls"
-	"golang.org/x/net/http2"
 
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
@@ -281,6 +280,7 @@ func dnsQuery(server string, domain string, sockopt *internet.SocketConfig) ([]b
 			// All traffic sent by core should via xray's internet.DialSystem
 			// This involves the behavior of some Android VPN GUI clients
 			tr := &http2.Transport{
+				Browser:         http2.Chromium,
 				IdleConnTimeout: net.ConnIdleTimeout,
 				ReadIdleTimeout: net.ChromeH2KeepAlivePeriod,
 				DialTLSContext: func(ctx context.Context, network, addr string, cfg *tls.Config) (net.Conn, error) {
@@ -304,10 +304,7 @@ func dnsQuery(server string, domain string, sockopt *internet.SocketConfig) ([]b
 					}
 
 					if !h2c {
-						conn = utls.UClient(conn, &utls.Config{ServerName: host}, utls.HelloChrome_Auto)
-						if err := conn.(*utls.UConn).HandshakeContext(ctx); err != nil {
-							return nil, err
-						}
+						return ChromeClient(ctx, conn, &tls.Config{ServerName: host})
 					}
 					return conn, nil
 				},

@@ -17,6 +17,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/bytespool"
 	"github.com/GFW-knocker/Xray-core/common/errors"
+	"github.com/GFW-knocker/Xray-core/common/http2"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/protocol"
 	"github.com/GFW-knocker/Xray-core/common/retry"
@@ -27,7 +28,6 @@ import (
 	"github.com/GFW-knocker/Xray-core/core/runtime"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 	"github.com/GFW-knocker/Xray-core/transport/internet/tls"
-	"golang.org/x/net/http2"
 )
 
 type Client struct {
@@ -335,7 +335,7 @@ func (c *Client) setUpHTTPTunnel(ctx context.Context, dest net.Destination, targ
 	case "", "http/1.1":
 		return connectHTTP1(rawConn)
 	case "h2":
-		t := http2.Transport{}
+		t := http2.Transport{Browser: http2.Chromium, DisableCompression: true, IdleConnTimeout: net.ConnIdleTimeout}
 		h2clientConn, err := t.NewClientConn(rawConn)
 		if err != nil {
 			rawConn.Close()

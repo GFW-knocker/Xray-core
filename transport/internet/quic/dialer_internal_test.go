@@ -588,3 +588,16 @@ func TestDialerClose(t *testing.T) {
 		t.Error("dialed after Close")
 	}
 }
+
+// Without masks the listener's socket has to keep what quic-go tunes a UDP
+// socket with, also on Windows, where ListenSystemUDP wraps it.
+func TestListenerKeepsSocketOptions(t *testing.T) {
+	l, err := Listen(t.Context(), net.LocalHostIP, udp.PickPort(), serverSettings(), func(context.Context, stat.Connection) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	if _, ok := l.(*Listener).rawConn.(*udpSysConn); !ok {
+		t.Fatalf("the socket is a %T, quic-go can't set its buffers or the don't-fragment bit", l.(*Listener).rawConn)
+	}
+}

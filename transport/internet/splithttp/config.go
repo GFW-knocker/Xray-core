@@ -3,6 +3,7 @@ package splithttp
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"math/rand/v2"
@@ -11,9 +12,23 @@ import (
 
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/crypto"
+	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/utils"
 	"github.com/GFW-knocker/Xray-core/common/uuid"
 )
+
+func (c *Config) parseH2Params() (*http.HTTP2Config, error) {
+	if len(c.H2Params) == 0 {
+		return nil, nil
+	}
+
+	config := new(http.HTTP2Config)
+	if err := json.Unmarshal(c.H2Params, config); err != nil {
+		return nil, errors.New("failed to parse HTTP2Config").Base(err)
+	}
+
+	return config, nil
+}
 
 func (c *Config) GetNormalizedPath() string {
 	pathAndQuery := strings.SplitN(c.Path, "?", 2)

@@ -4,7 +4,7 @@ import (
 	"bufio"
 	"compress/gzip"
 	"context"
-	"crypto/tls"
+	gotls "crypto/tls"
 	go_errors "errors"
 	"io"
 	"net/http"
@@ -14,12 +14,12 @@ import (
 
 	"github.com/GFW-knocker/Xray-core/app/routing"
 	"github.com/GFW-knocker/Xray-core/common/errors"
+	"github.com/GFW-knocker/Xray-core/common/http2"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/platform/filesystem"
 	"github.com/GFW-knocker/Xray-core/common/utils"
 	"github.com/GFW-knocker/Xray-core/transport/internet/tagged"
-	utls "github.com/refraction-networking/utls"
-	"golang.org/x/net/http2"
+	"github.com/GFW-knocker/Xray-core/transport/internet/tls"
 )
 
 const (
@@ -87,20 +87,14 @@ func newClient(dispatcher routing.Dispatcher, outbound string) *http.Client {
 	}
 	return &http.Client{
 		Transport: &http2.Transport{
-			DialTLSContext: func(ctx context.Context, network string, address string, cfg *tls.Config) (net.Conn, error) {
+			Browser: http2.Chromium,
+			DialTLSContext: func(ctx context.Context, network string, address string, cfg *gotls.Config) (net.Conn, error) {
 				conn, err := dial(ctx, network, address)
 				if err != nil {
 					return nil, err
 				}
 				host, _, _ := net.SplitHostPort(address)
-				tlsConn := utls.UClient(conn, &utls.Config{ServerName: host}, utls.HelloChrome_Auto)
-				handshakeCtx, cancel := context.WithTimeout(ctx, idleTimeout)
-				defer cancel()
-				if err := tlsConn.HandshakeContext(handshakeCtx); err != nil {
-					conn.Close()
-					return nil, err
-				}
-				return tlsConn, nil
+				return tls.ChromeClient(ctx, conn, &gotls.Config{ServerName: host})
 			},
 		},
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {

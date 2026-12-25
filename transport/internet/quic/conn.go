@@ -29,7 +29,15 @@ type sysConn struct {
 // A masked socket gets none of them: it may be several sockets, or none.
 type udpSysConn struct {
 	*sysConn
-	udp *net.UDPConn
+	udp udpSocket
+}
+
+// udpSocket is a plain UDP socket: a *net.UDPConn, or the wrapper
+// internet.ListenSystemUDP puts around one on Windows. Masks don't have these.
+type udpSocket interface {
+	SetReadBuffer(bytes int) error
+	SetWriteBuffer(bytes int) error
+	SyscallConn() (syscall.RawConn, error)
 }
 
 func wrapSysConn(rawConn net.PacketConn, config *Config) (net.PacketConn, error) {
@@ -46,7 +54,7 @@ func wrapSysConn(rawConn net.PacketConn, config *Config) (net.PacketConn, error)
 		header: header,
 		auth:   auth,
 	}
-	if udp, ok := rawConn.(*net.UDPConn); ok {
+	if udp, ok := rawConn.(udpSocket); ok {
 		return &udpSysConn{sysConn: c, udp: udp}, nil
 	}
 	return c, nil
