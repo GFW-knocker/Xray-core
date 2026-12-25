@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
@@ -132,8 +131,4 @@ func Listen(ctx context.Context, address net.Address, port net.Port, settings *i
 	}()
 
 	return listener, nil
-}
-
-func init() {
-	common.Must(internet.RegisterTransportListener(protocolName, Listen))
 }

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/GFW-knocker/Xray-core/app/policy"
+	"github.com/GFW-knocker/Xray-core/app/routing"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/errors"
@@ -19,26 +21,22 @@ import (
 	http_proto "github.com/GFW-knocker/Xray-core/common/protocol/http"
 	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/common/task"
-	"github.com/GFW-knocker/Xray-core/core"
-	"github.com/GFW-knocker/Xray-core/features/policy"
-	"github.com/GFW-knocker/Xray-core/features/routing"
 	"github.com/GFW-knocker/Xray-core/proxy"
-	"github.com/GFW-knocker/Xray-core/transport"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 )
 
 // Server is an HTTP proxy server.
 type Server struct {
 	config        *ServerConfig
-	policyManager policy.Manager
+	policyManager *policy.Instance
 }
 
 // NewServer creates a new HTTP inbound handler.
 func NewServer(ctx context.Context, config *ServerConfig) (*Server, error) {
-	v := core.MustFromContext(ctx)
+	deps := proxy.DependenciesFromContext(ctx)
 	s := &Server{
 		config:        config,
-		policyManager: v.GetFeature(policy.ManagerType()).(policy.Manager),
+		policyManager: deps.Policy,
 	}
 
 	return s, nil
@@ -190,7 +188,7 @@ func (s *Server) handleConnect(ctx context.Context, _ *http.Request, buffer *buf
 		inbound.CanSpliceCopy = 1
 	}
 	if err := dispatcher.DispatchLink(
-		ctx, dest, &transport.Link{
+		ctx, dest, &buf.Link{
 			Reader: reader,
 			Writer: buf.NewWriter(conn),
 		},
@@ -341,10 +339,4 @@ func readResponseAndHandle100Continue(r *bufio.Reader, req *http.Request, writer
 		}
 	}
 	return http.ReadResponse(r, req)
-}
-
-func init() {
-	common.Must(common.RegisterConfig((*ServerConfig)(nil), func(ctx context.Context, config interface{}) (interface{}, error) {
-		return NewServer(ctx, config.(*ServerConfig))
-	}))
 }

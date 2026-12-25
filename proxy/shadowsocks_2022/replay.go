@@ -6,11 +6,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/protocol"
 	"github.com/GFW-knocker/Xray-core/common/signal"
 	"github.com/GFW-knocker/Xray-core/common/utils"
-	"github.com/GFW-knocker/Xray-core/transport"
 )
 
 const (
@@ -92,7 +92,7 @@ type ServerUDPSession struct {
 	serverChaCha      cipher.AEAD
 
 	manager     *UDPSessionManager
-	link        atomic.Pointer[transport.Link]
+	link        atomic.Pointer[buf.Link]
 	timer       *signal.ActivityTimer
 	currentConn atomic.Value // stores stat.Connection
 }

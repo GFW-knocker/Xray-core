@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/utils"
@@ -165,8 +164,4 @@ func Dial(ctx context.Context, dest net.Destination, streamSettings *internet.Me
 		return nil, errors.New("failed to dial request to ", dest).Base(err)
 	}
 	return stat.Connection(conn), nil
-}
-
-func init() {
-	common.Must(internet.RegisterTransportDialer(protocolName, Dial))
 }

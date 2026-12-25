@@ -5,9 +5,9 @@ import (
 	"net"
 	"sync"
 
+	"github.com/GFW-knocker/Xray-core/app/stats"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/errors"
-	"github.com/GFW-knocker/Xray-core/features/stats"
 )
 
 // BufferToBytesWriter is a Writer that writes alloc.Buffer into underlying writer.

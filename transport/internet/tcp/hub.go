@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
@@ -72,11 +71,7 @@ func ListenTCP(ctx context.Context, address net.Address, port net.Port, streamSe
 	}
 
 	if tcpSettings.HeaderSettings != nil {
-		headerConfig, err := tcpSettings.HeaderSettings.GetInstance()
-		if err != nil {
-			return nil, errors.New("invalid header settings").Base(err)
-		}
-		auth, err := internet.CreateConnectionAuthenticator(headerConfig)
+		auth, err := internet.CreateHeader(tcpSettings.HeaderSettings)
 		if err != nil {
 			return nil, errors.New("invalid header settings.").Base(err)
 		}
@@ -127,8 +122,4 @@ func (v *Listener) Addr() net.Addr {
 // Close implements internet.Listener.Close.
 func (v *Listener) Close() error {
 	return v.listener.Close()
-}
-
-func init() {
-	common.Must(internet.RegisterTransportListener(protocolName, ListenTCP))
 }

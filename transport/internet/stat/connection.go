@@ -3,7 +3,7 @@ package stat
 import (
 	"net"
 
-	"github.com/GFW-knocker/Xray-core/features/stats"
+	"github.com/GFW-knocker/Xray-core/app/stats"
 )
 
 type Connection interface {

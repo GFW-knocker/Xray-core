@@ -17,7 +17,6 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/uuid"
 	"github.com/GFW-knocker/Xray-core/proxy/mvless"
 	"github.com/GFW-knocker/Xray-core/proxy/mvless/inbound"
-	"github.com/GFW-knocker/Xray-core/proxy/mvless/multiplex"
 	"github.com/GFW-knocker/Xray-core/proxy/mvless/outbound"
 	"google.golang.org/protobuf/proto"
 )
@@ -197,25 +196,28 @@ func (c *MVLessReverseConfig) Build() (*mvless.Reverse, error) {
 }
 
 type MVLessMultiplexConfig struct {
-	Concurrency     int16  `json:"concurrency"`
-	XudpConcurrency int16  `json:"xudpConcurrency"`
-	XudpProxyUDP443 string `json:"xudpProxyUDP443"`
+	MaxInnerConns     int16  `json:"maxInnerConns"`
+	XudpMaxInnerConns int16  `json:"xudpMaxInnerConns"`
+	XudpProxyUDP443   string `json:"xudpProxyUDP443"`
+	MaxReuseTimes     int32  `json:"maxReuseTimes"`
+	XudpMaxReuseTimes int32  `json:"xudpMaxReuseTimes"`
 }
 
 func (c *MVLessMultiplexConfig) Build() (*mvless.Multiplex, error) {
 	if c == nil {
 		return nil, nil
 	}
-	if c.Concurrency < 0 || c.XudpConcurrency < 0 {
-		return nil, errors.New(`multiplex "concurrency" and "xudpConcurrency" must be non-negative`)
-	}
 	udp443 := c.XudpProxyUDP443
 	if udp443 == "" {
 		udp443 = "reject"
 	}
-	return multiplex.NormalizeConfig(&mvless.Multiplex{
-		Concurrency: int32(c.Concurrency), XudpConcurrency: int32(c.XudpConcurrency), XudpProxyUDP443: udp443,
-	})
+	return (&mvless.Multiplex{
+		MaxInnerConns:     int32(c.MaxInnerConns),
+		XudpMaxInnerConns: int32(c.XudpMaxInnerConns),
+		XudpProxyUDP443:   udp443,
+		MaxReuseTimes:     c.MaxReuseTimes,
+		XudpMaxReuseTimes: c.XudpMaxReuseTimes,
+	}).NormalizeConfig()
 }
 
 type MVLessOutboundConfig struct {

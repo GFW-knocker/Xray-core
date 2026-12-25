@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/GFW-knocker/Xray-core/app/policy"
+	"github.com/GFW-knocker/Xray-core/app/routing"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	c "github.com/GFW-knocker/Xray-core/common/ctx"
@@ -15,9 +17,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/common/signal"
 	"github.com/GFW-knocker/Xray-core/common/task"
-	"github.com/GFW-knocker/Xray-core/core"
-	"github.com/GFW-knocker/Xray-core/features/policy"
-	"github.com/GFW-knocker/Xray-core/features/routing"
+	"github.com/GFW-knocker/Xray-core/proxy"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 	"github.com/GFW-knocker/Xray-core/transport/internet/udp"
 )
@@ -25,7 +25,7 @@ import (
 type Server struct {
 	config        *ServerConfig
 	validator     *Validator
-	policyManager policy.Manager
+	policyManager *policy.Instance
 }
 
 // NewServer create a new Shadowsocks server.
@@ -42,11 +42,11 @@ func NewServer(ctx context.Context, config *ServerConfig) (*Server, error) {
 		}
 	}
 
-	v := core.MustFromContext(ctx)
+	deps := proxy.DependenciesFromContext(ctx)
 	s := &Server{
 		config:        config,
 		validator:     validator,
-		policyManager: v.GetFeature(policy.ManagerType()).(policy.Manager),
+		policyManager: deps.Policy,
 	}
 
 	return s, nil
@@ -300,10 +300,4 @@ func (s *Server) handleConnection(ctx context.Context, conn stat.Connection, dis
 	}
 
 	return nil
-}
-
-func init() {
-	common.Must(common.RegisterConfig((*ServerConfig)(nil), func(ctx context.Context, config interface{}) (interface{}, error) {
-		return NewServer(ctx, config.(*ServerConfig))
-	}))
 }

@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/GFW-knocker/Xray-core/app/dns/types"
+	"github.com/GFW-knocker/Xray-core/app/policy"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/errors"
@@ -17,28 +19,20 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/common/signal"
 	"github.com/GFW-knocker/Xray-core/common/task"
-	"github.com/GFW-knocker/Xray-core/core"
-	"github.com/GFW-knocker/Xray-core/features/dns"
-	"github.com/GFW-knocker/Xray-core/features/policy"
-	"github.com/GFW-knocker/Xray-core/transport"
+	"github.com/GFW-knocker/Xray-core/proxy"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
-func init() {
-	common.Must(common.RegisterConfig((*Config)(nil), func(ctx context.Context, config interface{}) (interface{}, error) {
-		h := new(Handler)
-		if err := core.RequireFeatures(ctx, func(dnsClient dns.Client, policyManager policy.Manager) error {
-			core.OptionalFeatures(ctx, func(fdns dns.FakeDNSEngine) {
-				h.fdns = fdns
-			})
-			return h.Init(config.(*Config), dnsClient, policyManager)
-		}); err != nil {
-			return nil, err
-		}
-		return h, nil
-	}))
+func New(ctx context.Context, config *Config) (*Handler, error) {
+	h := new(Handler)
+	deps := proxy.DependenciesFromContext(ctx)
+	h.fdns = deps.FakeDNS
+	if err := h.Init(config, deps.DNS, deps.Policy); err != nil {
+		return nil, err
+	}
+	return h, nil
 }
 
 type DNSRule struct {
@@ -80,7 +74,7 @@ type Handler struct {
 	rules           []*DNSRule
 }
 
-func (h *Handler) Init(config *Config, dnsClient dns.Client, policyManager policy.Manager) error {
+func (h *Handler) Init(config *Config, dnsClient dns.Client, policyManager *policy.Instance) error {
 	h.client = dnsClient
 	h.timeout = policyManager.ForLevel(config.UserLevel).Timeouts.ConnectionIdle
 
@@ -152,7 +146,7 @@ func (h *Handler) applyRules(qType dnsmessage.Type, domain string) (RuleAction, 
 }
 
 // Process implements proxy.Outbound.
-func (h *Handler) Process(ctx context.Context, link *transport.Link, d internet.Dialer) error {
+func (h *Handler) Process(ctx context.Context, link *buf.Link, d internet.Dialer) error {
 	outbounds := session.OutboundsFromContext(ctx)
 	ob := outbounds[len(outbounds)-1]
 	if !ob.Target.IsValid() {

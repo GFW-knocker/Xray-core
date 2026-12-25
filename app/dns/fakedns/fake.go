@@ -7,11 +7,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/GFW-knocker/Xray-core/common"
+	"github.com/GFW-knocker/Xray-core/app/dns/types"
 	"github.com/GFW-knocker/Xray-core/common/cache"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
-	"github.com/GFW-knocker/Xray-core/features/dns"
 )
 
 type Holder struct {
@@ -35,10 +34,6 @@ func (fkdns *Holder) GetFakeIPForDomain3(domain string, ipv4, ipv6 bool) []net.A
 		return fkdns.GetFakeIPForDomain(domain)
 	}
 	return []net.Address{}
-}
-
-func (*Holder) Type() interface{} {
-	return (*dns.FakeDNSEngine)(nil)
 }
 
 func (fkdns *Holder) Start() error {
@@ -181,10 +176,6 @@ func (h *HolderMulti) GetDomainFromFakeDNS(ip net.Address) string {
 	return ""
 }
 
-func (h *HolderMulti) Type() interface{} {
-	return (*dns.FakeDNSEngine)(nil)
-}
-
 func (h *HolderMulti) Start() error {
 	for _, v := range h.holders {
 		if v.config != nil && v.config.IpPool != "" && v.config.LruSize != 0 {
@@ -223,24 +214,4 @@ func NewFakeDNSHolderMulti(conf *FakeDnsPoolMulti) (*HolderMulti, error) {
 		return nil, err
 	}
 	return holderMulti, nil
-}
-
-func init() {
-	common.Must(common.RegisterConfig((*FakeDnsPool)(nil), func(ctx context.Context, config interface{}) (interface{}, error) {
-		var f *Holder
-		var err error
-		if f, err = NewFakeDNSHolderConfigOnly(config.(*FakeDnsPool)); err != nil {
-			return nil, err
-		}
-		return f, nil
-	}))
-
-	common.Must(common.RegisterConfig((*FakeDnsPoolMulti)(nil), func(ctx context.Context, config interface{}) (interface{}, error) {
-		var f *HolderMulti
-		var err error
-		if f, err = NewFakeDNSHolderMulti(config.(*FakeDnsPoolMulti)); err != nil {
-			return nil, err
-		}
-		return f, nil
-	}))
 }

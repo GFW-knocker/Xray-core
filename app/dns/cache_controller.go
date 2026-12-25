@@ -7,11 +7,11 @@ import (
 	"sync"
 	"time"
 
+	dns_feature "github.com/GFW-knocker/Xray-core/app/dns/types"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/signal/pubsub"
 	"github.com/GFW-knocker/Xray-core/common/task"
-	dns_feature "github.com/GFW-knocker/Xray-core/features/dns"
 
 	"golang.org/x/net/dns/dnsmessage"
 	"golang.org/x/sync/singleflight"

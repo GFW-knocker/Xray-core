@@ -4,10 +4,10 @@ import (
 	"testing"
 
 	. "github.com/GFW-knocker/Xray-core/app/dns"
+	"github.com/GFW-knocker/Xray-core/app/dns/types"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/geodata"
 	"github.com/GFW-knocker/Xray-core/common/net"
-	"github.com/GFW-knocker/Xray-core/features/dns"
 	"github.com/google/go-cmp/cmp"
 )
 

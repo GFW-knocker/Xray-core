@@ -8,8 +8,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/GFW-knocker/Xray-core/app/stats"
 	"github.com/GFW-knocker/Xray-core/common/errors"
-	"github.com/GFW-knocker/Xray-core/features/stats"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 )
 

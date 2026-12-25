@@ -8,12 +8,12 @@ import (
 	context "context"
 	reflect "reflect"
 
-	gomock "github.com/golang/mock/gomock"
+	routing "github.com/GFW-knocker/Xray-core/app/routing"
+	buf "github.com/GFW-knocker/Xray-core/common/buf"
 	net "github.com/GFW-knocker/Xray-core/common/net"
-	routing "github.com/GFW-knocker/Xray-core/features/routing"
-	transport "github.com/GFW-knocker/Xray-core/transport"
 	internet "github.com/GFW-knocker/Xray-core/transport/internet"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
+	gomock "github.com/golang/mock/gomock"
 )
 
 // ProxyInbound is a mock of Inbound interface
@@ -91,7 +91,7 @@ func (m *ProxyOutbound) EXPECT() *ProxyOutboundMockRecorder {
 }
 
 // Process mocks base method
-func (m *ProxyOutbound) Process(arg0 context.Context, arg1 *transport.Link, arg2 internet.Dialer) error {
+func (m *ProxyOutbound) Process(arg0 context.Context, arg1 *buf.Link, arg2 internet.Dialer) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Process", arg0, arg1, arg2)
 	ret0, _ := ret[0].(error)

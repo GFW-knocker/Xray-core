@@ -5,7 +5,6 @@ import (
 	"io"
 	"sync/atomic"
 
-	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/dice"
 	"github.com/GFW-knocker/Xray-core/common/errors"
@@ -80,8 +79,4 @@ func DialKCP(ctx context.Context, dest net.Destination, streamSettings *internet
 	}
 
 	return iConn, nil
-}
-
-func init() {
-	common.Must(internet.RegisterTransportDialer(ProtocolName, DialKCP))
 }

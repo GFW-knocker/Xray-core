@@ -4,27 +4,16 @@ import (
 	"context"
 
 	"github.com/GFW-knocker/Xray-core/app/observatory"
-	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/errors"
-	"github.com/GFW-knocker/Xray-core/core"
-	"github.com/GFW-knocker/Xray-core/features/extension"
 )
 
 type LeastPingStrategy struct {
 	ctx         context.Context
-	observatory extension.Observatory
+	observatory observatory.Observatory
 }
 
 func (l *LeastPingStrategy) GetPrincipleTarget(strings []string) []string {
 	return []string{l.PickOutbound(strings)}
-}
-
-func (l *LeastPingStrategy) InjectContext(ctx context.Context) {
-	l.ctx = ctx
-	common.Must(core.RequireFeatures(l.ctx, func(observatory extension.Observatory) error {
-		l.observatory = observatory
-		return nil
-	}))
 }
 
 func (l *LeastPingStrategy) PickOutbound(strings []string) string {

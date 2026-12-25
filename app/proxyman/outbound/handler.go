@@ -7,41 +7,36 @@ import (
 	"io"
 	"math/big"
 
-	"github.com/GFW-knocker/Xray-core/common/dice"
-
+	"github.com/GFW-knocker/Xray-core/app/outbound"
+	"github.com/GFW-knocker/Xray-core/app/policy"
 	"github.com/GFW-knocker/Xray-core/app/proxyman"
+	"github.com/GFW-knocker/Xray-core/app/stats"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/buf"
+	"github.com/GFW-knocker/Xray-core/common/dice"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/serial"
 	"github.com/GFW-knocker/Xray-core/common/session"
-	"github.com/GFW-knocker/Xray-core/core"
-	"github.com/GFW-knocker/Xray-core/features/outbound"
-	"github.com/GFW-knocker/Xray-core/features/policy"
-	"github.com/GFW-knocker/Xray-core/features/stats"
+	"github.com/GFW-knocker/Xray-core/core/configpb"
 	"github.com/GFW-knocker/Xray-core/proxy"
-	"github.com/GFW-knocker/Xray-core/transport"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 	"google.golang.org/protobuf/proto"
 )
 
-func getStatCounter(v *core.Instance, tag string) (stats.Counter, stats.Counter) {
+func getStatCounter(policyManager *policy.Instance, statsManager *stats.Instance, tag string) (stats.Counter, stats.Counter) {
 	var uplinkCounter stats.Counter
 	var downlinkCounter stats.Counter
 
-	policy := v.GetFeature(policy.ManagerType()).(policy.Manager)
-	if len(tag) > 0 && policy.ForSystem().Stats.OutboundUplink {
-		statsManager := v.GetFeature(stats.ManagerType()).(stats.Manager)
+	if len(tag) > 0 && policyManager.ForSystem().Stats.OutboundUplink {
 		name := "outbound>>>" + tag + ">>>traffic>>>uplink"
 		c, _ := statsManager.GetOrRegisterCounter(name)
 		if c != nil {
 			uplinkCounter = c
 		}
 	}
-	if len(tag) > 0 && policy.ForSystem().Stats.OutboundDownlink {
-		statsManager := v.GetFeature(stats.ManagerType()).(stats.Manager)
+	if len(tag) > 0 && policyManager.ForSystem().Stats.OutboundDownlink {
 		name := "outbound>>>" + tag + ">>>traffic>>>downlink"
 		c, _ := statsManager.GetOrRegisterCounter(name)
 		if c != nil {
@@ -63,10 +58,12 @@ type Handler struct {
 	downlinkCounter stats.Counter
 }
 
+// CreateProxy builds an outbound proxy and returns the decoded proxy config.
+type CreateProxy func(context.Context, *serial.TypedMessage, proxy.Dependencies) (proxy.Outbound, proto.Message, error)
+
 // NewHandler creates a new Handler based on the given configuration.
-func NewHandler(ctx context.Context, config *core.OutboundHandlerConfig) (outbound.Handler, error) {
-	v := core.MustFromContext(ctx)
-	uplinkCounter, downlinkCounter := getStatCounter(v, config.Tag)
+func NewHandler(ctx context.Context, config *configpb.OutboundHandlerConfig, deps proxy.Dependencies, create CreateProxy) (outbound.Handler, error) {
+	uplinkCounter, downlinkCounter := getStatCounter(deps.Policy, deps.Stats, config.Tag)
 	h := &Handler{
 		tag:             config.Tag,
 		uplinkCounter:   uplinkCounter,
@@ -91,29 +88,17 @@ func NewHandler(ctx context.Context, config *core.OutboundHandlerConfig) (outbou
 		}
 	}
 
-	proxyConfig, err := config.ProxySettings.GetInstance()
-	if err != nil {
-		return nil, err
-	}
-	h.proxyConfig = proxyConfig
-
 	ctx = session.ContextWithFullHandler(ctx, h)
-
 	if h.streamSettings != nil {
 		ctx = session.ContextWithStreamSettings(ctx, h.streamSettings)
 	}
 
-	rawProxyHandler, err := common.CreateObject(ctx, proxyConfig)
+	proxyHandler, proxyConfig, err := create(ctx, config.ProxySettings, deps)
 	if err != nil {
 		return nil, err
 	}
-
-	proxyHandler, ok := rawProxyHandler.(proxy.Outbound)
-	if !ok {
-		return nil, errors.New("not an outbound handler")
-	}
-
 	h.proxy = proxyHandler
+	h.proxyConfig = proxyConfig
 	return h, nil
 }
 
@@ -123,7 +108,7 @@ func (h *Handler) Tag() string {
 }
 
 // Dispatch implements proxy.Outbound.Dispatch.
-func (h *Handler) Dispatch(ctx context.Context, link *transport.Link) {
+func (h *Handler) Dispatch(ctx context.Context, link *buf.Link) {
 	outbounds := session.OutboundsFromContext(ctx)
 	ob := outbounds[len(outbounds)-1]
 	if h.senderSettings != nil && h.senderSettings.TargetStrategy.HasStrategy() && ob.Target.Address.Family().IsDomain() {

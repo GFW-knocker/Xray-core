@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/binary"
 
-	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/dice"
 )
 
@@ -32,8 +31,4 @@ func New(ctx context.Context, config interface{}) (interface{}, error) {
 		extension:    0,
 		connectionID: dice.RollUint16(),
 	}, nil
-}
-
-func init() {
-	common.Must(common.RegisterConfig((*Config)(nil), New))
 }

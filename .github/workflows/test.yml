@@ -78,16 +78,16 @@ jobs:
           go-version-file: go.mod
           check-latest: true
           cache: false
-      # core/config.pb.go's header is the single source of truth for the
+      # core/configpb/config.pb.go's header is the single source of truth for the
       # protobuf toolchain this repo generates with.
       - name: Read protobuf toolchain versions
         id: pbver
         run: |
-          echo "gen=$(sed -n '3s|.*protoc-gen-go v||p' core/config.pb.go | tr -d '[:cntrl:]')" >> $GITHUB_OUTPUT
+          echo "gen=$(sed -n '3s|.*protoc-gen-go v||p' core/configpb/config.pb.go | tr -d '[:cntrl:]')" >> $GITHUB_OUTPUT
           # infra/vprotogen compiles in-process and writes "protoc (unknown)",
           # so fall back to the protoc release the fork's files were made with
-          # (sync-mvless.sh copies the header line from core/config.pb.go).
-          protoc="$(sed -n '4s|.*protoc  *v5[.]||p' core/config.pb.go | tr -d '[:cntrl:]')"
+          # (sync-mvless.sh copies the header line from core/configpb/config.pb.go).
+          protoc="$(sed -n '4s|.*protoc  *v5[.]||p' core/configpb/config.pb.go | tr -d '[:cntrl:]')"
           echo "protoc=${protoc:-29.2}" >> $GITHUB_OUTPUT
       - name: Set up protoc
         uses: arduino/setup-protoc@v3

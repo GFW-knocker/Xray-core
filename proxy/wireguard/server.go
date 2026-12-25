@@ -9,6 +9,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/GFW-knocker/Xray-core/app/policy"
+	"github.com/GFW-knocker/Xray-core/app/routing"
+	"github.com/GFW-knocker/Xray-core/app/stats"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	c "github.com/GFW-knocker/Xray-core/common/ctx"
@@ -18,11 +21,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/protocol"
 	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/common/utils"
-	"github.com/GFW-knocker/Xray-core/core"
-	"github.com/GFW-knocker/Xray-core/features/policy"
-	"github.com/GFW-knocker/Xray-core/features/routing"
-	"github.com/GFW-knocker/Xray-core/features/stats"
-	"github.com/GFW-knocker/Xray-core/transport"
+	"github.com/GFW-knocker/Xray-core/proxy"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 	"github.com/GFW-knocker/wireguard/device"
@@ -34,7 +33,7 @@ import (
 type Server struct {
 	conf          *DeviceConfig
 	ctx           context.Context
-	policyManager policy.Manager
+	policyManager *policy.Instance
 	dispatcher    routing.Dispatcher
 
 	tag             string
@@ -54,9 +53,9 @@ type Server struct {
 }
 
 func NewServer(ctx context.Context, conf *DeviceConfig) (*Server, error) {
-	v := core.MustFromContext(ctx)
-	p := v.GetFeature(policy.ManagerType()).(policy.Manager)
-	d := v.GetFeature(routing.DispatcherType()).(routing.Dispatcher)
+	deps := proxy.DependenciesFromContext(ctx)
+	p := deps.Policy
+	d := deps.Dispatcher
 
 	inbound := session.InboundFromContext(ctx)
 	content := session.ContentFromContext(ctx)
@@ -72,7 +71,7 @@ func NewServer(ctx context.Context, conf *DeviceConfig) (*Server, error) {
 	var uplinkCounter stats.Counter
 	var downlinkCounter stats.Counter
 	if len(tag) > 0 && p.ForSystem().Stats.InboundUplink {
-		statsManager := v.GetFeature(stats.ManagerType()).(stats.Manager)
+		statsManager := deps.Stats
 		name := "inbound>>>" + tag + ">>>traffic>>>uplink"
 		c, _ := statsManager.GetOrRegisterCounter(name)
 		if c != nil {
@@ -80,7 +79,7 @@ func NewServer(ctx context.Context, conf *DeviceConfig) (*Server, error) {
 		}
 	}
 	if len(tag) > 0 && p.ForSystem().Stats.InboundDownlink {
-		statsManager := v.GetFeature(stats.ManagerType()).(stats.Manager)
+		statsManager := deps.Stats
 		name := "inbound>>>" + tag + ">>>traffic>>>downlink"
 		c, _ := statsManager.GetOrRegisterCounter(name)
 		if c != nil {
@@ -125,7 +124,7 @@ func NewServer(ctx context.Context, conf *DeviceConfig) (*Server, error) {
 
 	s := &Server{
 		conf:          conf,
-		ctx:           core.ToBackgroundDetachedContext(ctx),
+		ctx:           session.DetachedContext(ctx),
 		policyManager: p,
 		dispatcher:    d,
 
@@ -395,7 +394,7 @@ func (s *Server) HandleConnection(conn net.Conn, dest net.Destination) {
 	})
 	errors.LogInfo(ctx, "processing from ", source, " to ", dest)
 
-	link := &transport.Link{
+	link := &buf.Link{
 		Reader: &buf.TimeoutWrapperReader{Reader: buf.NewReader(conn)},
 		Writer: buf.NewWriter(conn),
 	}

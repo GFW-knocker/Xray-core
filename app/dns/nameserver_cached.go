@@ -5,11 +5,11 @@ import (
 	go_errors "errors"
 	"time"
 
+	"github.com/GFW-knocker/Xray-core/app/dns/types"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/log"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/signal/pubsub"
-	"github.com/GFW-knocker/Xray-core/features/dns"
 )
 
 type CachedNameserver interface {
@@ -166,8 +166,5 @@ func merge(option dns.IPOption, rec4 *IPRecord, rec6 *IPRecord, errs ...error) (
 	if len(allIPs) > 0 {
 		return allIPs, rTTL, nil
 	}
-	if len(errs) == 2 && go_errors.Is(errs[0], errs[1]) {
-		return nil, rTTL, errs[0]
-	}
-	return nil, rTTL, errors.Combine(errs...)
+	return nil, rTTL, mergeQueryErrors(errs)
 }

@@ -3,6 +3,8 @@ package shadowsocks_2022
 import (
 	"context"
 
+	"github.com/GFW-knocker/Xray-core/app/policy"
+	"github.com/GFW-knocker/Xray-core/app/routing"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	c "github.com/GFW-knocker/Xray-core/common/ctx"
@@ -11,10 +13,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/common/signal"
-	"github.com/GFW-knocker/Xray-core/features/policy"
-	"github.com/GFW-knocker/Xray-core/features/routing"
 	"github.com/GFW-knocker/Xray-core/proxy"
-	"github.com/GFW-knocker/Xray-core/transport"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 )
 
@@ -51,9 +50,9 @@ func (s *ServerUDPSession) EnsureLink(
 	conn stat.Connection,
 	dest net.Destination,
 	dispatcher routing.Dispatcher,
-	policyManager policy.Manager,
+	policyManager *policy.Instance,
 	responseEncoder func(dest net.Destination, payload []byte) ([]byte, error),
-) (*transport.Link, error) {
+) (*buf.Link, error) {
 	s.Lock()
 	defer s.Unlock()
 
@@ -123,7 +122,7 @@ func ResetTCPConn(conn net.Conn) {
 	}
 }
 
-func handleUDPResponse(s *ServerUDPSession, link *transport.Link, fallbackDest net.Destination, encode func(dest net.Destination, payload []byte) ([]byte, error)) {
+func handleUDPResponse(s *ServerUDPSession, link *buf.Link, fallbackDest net.Destination, encode func(dest net.Destination, payload []byte) ([]byte, error)) {
 	defer s.timer.SetTimeout(0)
 	for {
 		resMb, err := link.Reader.ReadMultiBuffer()

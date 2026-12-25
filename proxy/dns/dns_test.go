@@ -9,8 +9,6 @@ import (
 	dnsapp "github.com/GFW-knocker/Xray-core/app/dns"
 	"github.com/GFW-knocker/Xray-core/app/policy"
 	"github.com/GFW-knocker/Xray-core/app/proxyman"
-	_ "github.com/GFW-knocker/Xray-core/app/proxyman/inbound"
-	_ "github.com/GFW-knocker/Xray-core/app/proxyman/outbound"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/geodata"
 	"github.com/GFW-knocker/Xray-core/common/net"

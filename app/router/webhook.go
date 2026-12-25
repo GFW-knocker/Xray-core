@@ -11,10 +11,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	routing_session "github.com/GFW-knocker/Xray-core/app/router/session"
+	"github.com/GFW-knocker/Xray-core/app/routing"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/utils"
-	"github.com/GFW-knocker/Xray-core/features/routing"
-	routing_session "github.com/GFW-knocker/Xray-core/features/routing/session"
 )
 
 func ptr[T any](v T) *T { return &v }

@@ -9,12 +9,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/crypto"
 	"github.com/GFW-knocker/Xray-core/common/utils"
 	"github.com/GFW-knocker/Xray-core/common/uuid"
-	"github.com/GFW-knocker/Xray-core/transport/internet"
 )
 
 func (c *Config) GetNormalizedPath() string {
@@ -480,12 +478,6 @@ func (m *XmuxConfig) GetNormalizedHMaxReusableSecs() *RangeConfig {
 	}
 
 	return m.HMaxReusableSecs
-}
-
-func init() {
-	common.Must(internet.RegisterProtocolConfigCreator(protocolName, func() interface{} {
-		return new(Config)
-	}))
 }
 
 func (c *RangeConfig) rand() int32 {

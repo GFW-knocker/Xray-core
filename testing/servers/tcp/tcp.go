@@ -7,9 +7,9 @@ import (
 
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/net"
+	"github.com/GFW-knocker/Xray-core/common/pipe"
 	"github.com/GFW-knocker/Xray-core/common/task"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
-	"github.com/GFW-knocker/Xray-core/transport/pipe"
 )
 
 type Server struct {

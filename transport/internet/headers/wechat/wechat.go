@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/binary"
 
-	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/dice"
 )
 
@@ -36,8 +35,4 @@ func NewVideoChat(ctx context.Context, config interface{}) (interface{}, error) 
 	return &VideoChat{
 		sn: uint32(dice.RollUint16()),
 	}, nil
-}
-
-func init() {
-	common.Must(common.RegisterConfig((*VideoConfig)(nil), NewVideoChat))
 }

@@ -117,7 +117,11 @@ func TestLegacyMux(t *testing.T) {
 			if c.Multiplex == nil {
 				return nil
 			}
-			return &vless.Multiplex{Concurrency: c.Multiplex.Concurrency, XudpConcurrency: c.Multiplex.XudpConcurrency, XudpProxyUDP443: c.Multiplex.XudpProxyUDP443}
+			return &vless.Multiplex{
+				MaxInnerConns: c.Multiplex.MaxInnerConns, XudpMaxInnerConns: c.Multiplex.XudpMaxInnerConns,
+				MaxReuseTimes: c.Multiplex.MaxReuseTimes, XudpMaxReuseTimes: c.Multiplex.XudpMaxReuseTimes,
+				XudpProxyUDP443: c.Multiplex.XudpProxyUDP443,
+			}
 		}
 		t.Fatalf("unexpected %T", c)
 		return nil
@@ -130,9 +134,9 @@ func TestLegacyMux(t *testing.T) {
 		}{
 			{`null`, nil},
 			{`{"enabled": false, "concurrency": -1}`, nil},
-			{`{"enabled": true}`, &vless.Multiplex{Concurrency: 8, XudpProxyUDP443: "reject"}},
-			{`{"enabled": true, "concurrency": 4, "xudpConcurrency": 16, "xudpProxyUDP443": "allow"}`, &vless.Multiplex{Concurrency: 4, XudpConcurrency: 16, XudpProxyUDP443: "allow"}},
-			{`{"enabled": true, "concurrency": -1, "xudpConcurrency": 16}`, &vless.Multiplex{Concurrency: -1, XudpConcurrency: 16, XudpProxyUDP443: "reject"}},
+			{`{"enabled": true}`, &vless.Multiplex{MaxInnerConns: 8, MaxReuseTimes: 1024, XudpMaxReuseTimes: 1024, XudpProxyUDP443: "reject"}},
+			{`{"enabled": true, "concurrency": 4, "xudpConcurrency": 16, "xudpProxyUDP443": "allow"}`, &vless.Multiplex{MaxInnerConns: 4, XudpMaxInnerConns: 16, MaxReuseTimes: 1024, XudpMaxReuseTimes: 1024, XudpProxyUDP443: "allow"}},
+			{`{"enabled": true, "concurrency": -1, "xudpConcurrency": 16}`, &vless.Multiplex{MaxInnerConns: -1, XudpMaxInnerConns: 16, MaxReuseTimes: 1024, XudpMaxReuseTimes: 1024, XudpProxyUDP443: "reject"}},
 		} {
 			if got := build(protocol, settings, `, "mux": `+c.mux); !proto.Equal(got, c.want) {
 				t.Errorf("%s mux %s: got %v, want %v", protocol, c.mux, got, c.want)
@@ -141,8 +145,8 @@ func TestLegacyMux(t *testing.T) {
 	}
 
 	// the new setting wins
-	both := settings[:len(settings)-1] + `, "multiplex": {"concurrency": 3}}`
-	if got := build("vless", both, `, "mux": {"enabled": true, "concurrency": 9}`); got.GetConcurrency() != 3 {
+	both := settings[:len(settings)-1] + `, "multiplex": {"maxInnerConns": 3}}`
+	if got := build("vless", both, `, "mux": {"enabled": true, "concurrency": 9}`); got.GetMaxInnerConns() != 3 {
 		t.Errorf("settings.multiplex did not win: %v", got)
 	}
 	// protocols without multiplex still build
@@ -152,7 +156,7 @@ func TestLegacyMux(t *testing.T) {
 	if _, err := buildOutbound("vless", settings, `, "mux": {"enabled": true, "xudpProxyUDP443": "x"}`); err == nil {
 		t.Error("bad xudpProxyUDP443 accepted")
 	}
-	if _, err := buildOutbound("vless", settings[:len(settings)-1]+`, "multiplex": {"concurrency": -1}}`, ""); err == nil {
+	if _, err := buildOutbound("vless", settings[:len(settings)-1]+`, "multiplex": {"maxInnerConns": -1}}`, ""); err == nil {
 		t.Error("negative settings.multiplex accepted")
 	}
 }

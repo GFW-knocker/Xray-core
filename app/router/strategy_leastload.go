@@ -8,11 +8,8 @@ import (
 	"time"
 
 	"github.com/GFW-knocker/Xray-core/app/observatory"
-	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/dice"
 	"github.com/GFW-knocker/Xray-core/common/errors"
-	"github.com/GFW-knocker/Xray-core/core"
-	"github.com/GFW-knocker/Xray-core/features/extension"
 )
 
 // LeastLoadStrategy represents a least load balancing strategy
@@ -20,7 +17,7 @@ type LeastLoadStrategy struct {
 	settings *StrategyLeastLoadConfig
 	costs    *WeightManager
 
-	observer extension.Observatory
+	observer observatory.Observatory
 
 	ctx context.Context
 }
@@ -57,14 +54,6 @@ type node struct {
 	RTTAverage       time.Duration
 	RTTDeviation     time.Duration
 	RTTDeviationCost time.Duration
-}
-
-func (s *LeastLoadStrategy) InjectContext(ctx context.Context) {
-	s.ctx = ctx
-	common.Must(core.RequireFeatures(s.ctx, func(observatory extension.Observatory) error {
-		s.observer = observatory
-		return nil
-	}))
 }
 
 func (s *LeastLoadStrategy) PickOutbound(candidates []string) string {

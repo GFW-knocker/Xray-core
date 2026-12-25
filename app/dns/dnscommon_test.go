@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
+	dns_feature "github.com/GFW-knocker/Xray-core/app/dns/types"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/net"
-	dns_feature "github.com/GFW-knocker/Xray-core/features/dns"
 	"github.com/google/go-cmp/cmp"
 	"github.com/miekg/dns"
 	"golang.org/x/net/dns/dnsmessage"

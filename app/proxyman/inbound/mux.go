@@ -3,11 +3,11 @@ package inbound
 import (
 	"context"
 
+	"github.com/GFW-knocker/Xray-core/app/routing"
+	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/net"
-	"github.com/GFW-knocker/Xray-core/features/routing"
+	"github.com/GFW-knocker/Xray-core/common/pipe"
 	"github.com/GFW-knocker/Xray-core/proxy/vless/multiplex"
-	"github.com/GFW-knocker/Xray-core/transport"
-	"github.com/GFW-knocker/Xray-core/transport/pipe"
 )
 
 // GFW-knocker: upstream #7364 left Mux.Cool to the VLESS and VMess inbounds, which
@@ -22,7 +22,7 @@ type muxDispatcher struct {
 }
 
 // Dispatch implements routing.Dispatcher.
-func (d *muxDispatcher) Dispatch(ctx context.Context, dest net.Destination) (*transport.Link, error) {
+func (d *muxDispatcher) Dispatch(ctx context.Context, dest net.Destination) (*buf.Link, error) {
 	if dest.Address != muxCoolAddress {
 		return d.Dispatcher.Dispatch(ctx, dest)
 	}
@@ -30,15 +30,15 @@ func (d *muxDispatcher) Dispatch(ctx context.Context, dest net.Destination) (*tr
 	opts := pipe.OptionsFromContext(ctx)
 	uplinkReader, uplinkWriter := pipe.New(opts...)
 	downlinkReader, downlinkWriter := pipe.New(opts...)
-	multiplex.NewServerWorker(ctx, d.Dispatcher.DispatchLink, &transport.Link{
+	multiplex.NewServerWorker(ctx, d.Dispatcher.DispatchLink, &buf.Link{
 		Reader: uplinkReader,
 		Writer: downlinkWriter,
 	})
-	return &transport.Link{Reader: downlinkReader, Writer: uplinkWriter}, nil
+	return &buf.Link{Reader: downlinkReader, Writer: uplinkWriter}, nil
 }
 
 // DispatchLink implements routing.Dispatcher.
-func (d *muxDispatcher) DispatchLink(ctx context.Context, dest net.Destination, link *transport.Link) error {
+func (d *muxDispatcher) DispatchLink(ctx context.Context, dest net.Destination, link *buf.Link) error {
 	if dest.Address != muxCoolAddress {
 		return d.Dispatcher.DispatchLink(ctx, dest, link)
 	}

@@ -10,6 +10,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/GFW-knocker/Xray-core/app/dns/types"
+	"github.com/GFW-knocker/Xray-core/app/policy"
+	"github.com/GFW-knocker/Xray-core/app/stats"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/dice"
@@ -18,11 +21,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/common/signal"
 	"github.com/GFW-knocker/Xray-core/common/task"
-	"github.com/GFW-knocker/Xray-core/core"
-	"github.com/GFW-knocker/Xray-core/features/dns"
-	"github.com/GFW-knocker/Xray-core/features/policy"
-	"github.com/GFW-knocker/Xray-core/features/stats"
-	"github.com/GFW-knocker/Xray-core/transport"
+	"github.com/GFW-knocker/Xray-core/proxy"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 )
 
@@ -30,7 +29,7 @@ import (
 // startup; the tunnel itself is brought up lazily, once there is traffic for it.
 type Handler struct {
 	conf           *Config
-	policyManager  policy.Manager
+	policyManager  *policy.Instance
 	dns            dns.Client
 	streamSettings *internet.MemoryStreamConfig
 
@@ -83,9 +82,9 @@ type resolved struct {
 }
 
 func NewClient(ctx context.Context, conf *Config) (*Handler, error) {
-	v := core.MustFromContext(ctx)
-	p := v.GetFeature(policy.ManagerType()).(policy.Manager)
-	d := v.GetFeature(dns.ClientType()).(dns.Client)
+	deps := proxy.DependenciesFromContext(ctx)
+	p := deps.Policy
+	d := deps.DNS
 
 	// An outbound is always dispatched with stream settings, but asserting
 	// blindly turns a missing one into a panic that takes the process down. An
@@ -122,13 +121,13 @@ func NewClient(ctx context.Context, conf *Config) (*Handler, error) {
 
 	tag := session.FullHandlerFromContext(ctx).Tag()
 	if len(tag) > 0 && p.ForSystem().Stats.OutboundUplink {
-		statsManager := v.GetFeature(stats.ManagerType()).(stats.Manager)
+		statsManager := deps.Stats
 		if c, _ := statsManager.GetOrRegisterCounter("outbound>>>" + tag + ">>>traffic>>>uplink"); c != nil {
 			h.uplinkCounter = c
 		}
 	}
 	if len(tag) > 0 && p.ForSystem().Stats.OutboundDownlink {
-		statsManager := v.GetFeature(stats.ManagerType()).(stats.Manager)
+		statsManager := deps.Stats
 		if c, _ := statsManager.GetOrRegisterCounter("outbound>>>" + tag + ">>>traffic>>>downlink"); c != nil {
 			h.downlinkCounter = c
 		}
@@ -381,7 +380,7 @@ func (h *Handler) resolveDomain(host string, strategy Config_DomainStrategy, loo
 }
 
 // Process implements proxy.Outbound.Process.
-func (h *Handler) Process(ctx context.Context, link *transport.Link, dialer internet.Dialer) error {
+func (h *Handler) Process(ctx context.Context, link *buf.Link, dialer internet.Dialer) error {
 	outbounds := session.OutboundsFromContext(ctx)
 	ob := outbounds[len(outbounds)-1]
 	if !ob.Target.IsValid() {

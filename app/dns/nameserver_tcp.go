@@ -8,14 +8,14 @@ import (
 	"sync/atomic"
 	"time"
 
+	dns_feature "github.com/GFW-knocker/Xray-core/app/dns/types"
+	"github.com/GFW-knocker/Xray-core/app/routing"
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/net/cnc"
 	"github.com/GFW-knocker/Xray-core/common/protocol/dns"
 	"github.com/GFW-knocker/Xray-core/common/session"
-	dns_feature "github.com/GFW-knocker/Xray-core/features/dns"
-	"github.com/GFW-knocker/Xray-core/features/routing"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 )
 

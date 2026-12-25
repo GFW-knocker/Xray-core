@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/GFW-knocker/Xray-core/common"
+	_ "github.com/GFW-knocker/Xray-core/core" // Install the default transport table.
 	"github.com/GFW-knocker/Xray-core/testing/servers/tcp"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 	. "github.com/GFW-knocker/Xray-core/transport/internet/tcp"

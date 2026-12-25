@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/GFW-knocker/Xray-core/app/policy"
+	"github.com/GFW-knocker/Xray-core/app/routing"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	c "github.com/GFW-knocker/Xray-core/common/ctx"
@@ -12,11 +14,8 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/protocol"
 	"github.com/GFW-knocker/Xray-core/common/session"
-	"github.com/GFW-knocker/Xray-core/core"
-	"github.com/GFW-knocker/Xray-core/features/policy"
-	"github.com/GFW-knocker/Xray-core/features/routing"
+	"github.com/GFW-knocker/Xray-core/proxy"
 	"github.com/GFW-knocker/Xray-core/proxy/hysteria/account"
-	"github.com/GFW-knocker/Xray-core/transport"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 	"github.com/GFW-knocker/Xray-core/transport/internet/hysteria"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
@@ -25,12 +24,12 @@ import (
 type Server struct {
 	config        *ServerConfig
 	validator     *account.Validator
-	policyManager policy.Manager
+	policyManager *policy.Instance
 }
 
 func NewServer(ctx context.Context, config *ServerConfig) (*Server, error) {
-	v := core.MustFromContext(ctx)
-	p := v.GetFeature(policy.ManagerType()).(policy.Manager)
+	deps := proxy.DependenciesFromContext(ctx)
+	p := deps.Policy
 
 	streamSettings := session.StreamSettingsFromContext(ctx).(*internet.MemoryStreamConfig)
 	if _, ok := streamSettings.ProtocolSettings.(*hysteria.Config); !ok {
@@ -127,7 +126,7 @@ func (s *Server) Process(ctx context.Context, network net.Network, conn stat.Con
 			addr:   addr.NetAddr(),
 		}
 
-		return dispatcher.DispatchLink(ctx, *addr, &transport.Link{
+		return dispatcher.DispatchLink(ctx, *addr, &buf.Link{
 			Reader: reader,
 			Writer: writer,
 		})
@@ -169,15 +168,9 @@ func (s *Server) Process(ctx context.Context, network net.Network, conn stat.Con
 			return err
 		}
 
-		return dispatcher.DispatchLink(ctx, dest, &transport.Link{
+		return dispatcher.DispatchLink(ctx, dest, &buf.Link{
 			Reader: buf.NewReader(conn),
 			Writer: bufferedWriter,
 		})
 	}
-}
-
-func init() {
-	common.Must(common.RegisterConfig((*ServerConfig)(nil), func(ctx context.Context, config interface{}) (interface{}, error) {
-		return NewServer(ctx, config.(*ServerConfig))
-	}))
 }

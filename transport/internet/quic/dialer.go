@@ -387,7 +387,3 @@ func Dial(ctx context.Context, dest net.Destination, streamSettings *internet.Me
 
 	return client.openConnection(ctx, destAddr, config, tlsConfig, streamSettings.SocketSettings, streamSettings.FinalMask, streamSettings.QuicParams)
 }
-
-func init() {
-	common.Must(internet.RegisterTransportDialer(protocolName, Dial))
-}

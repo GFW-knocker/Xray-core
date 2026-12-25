@@ -4,24 +4,15 @@ import (
 	"context"
 	"strings"
 
+	"github.com/GFW-knocker/Xray-core/app/dns/types"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/session"
-	"github.com/GFW-knocker/Xray-core/core"
-	"github.com/GFW-knocker/Xray-core/features/dns"
 )
 
 // newFakeDNSSniffer Creates a Fake DNS metadata sniffer
-func newFakeDNSSniffer(ctx context.Context) (protocolSnifferWithMetadata, error) {
-	var fakeDNSEngine dns.FakeDNSEngine
-	{
-		fakeDNSEngineFeat := core.MustFromContext(ctx).GetFeature((*dns.FakeDNSEngine)(nil))
-		if fakeDNSEngineFeat != nil {
-			fakeDNSEngine = fakeDNSEngineFeat.(dns.FakeDNSEngine)
-		}
-	}
-
+func newFakeDNSSniffer(fakeDNSEngine dns.FakeDNSEngine) (protocolSnifferWithMetadata, error) {
 	if fakeDNSEngine == nil {
 		errNotInit := errors.New("FakeDNSEngine is not initialized, but such a sniffer is used")
 		return protocolSnifferWithMetadata{}, errNotInit

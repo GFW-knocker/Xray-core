@@ -2,7 +2,7 @@
 //
 // To implement an inbound or outbound proxy, one needs to do the following:
 // 1. Implement the interface(s) below.
-// 2. Register a config creator through common.RegisterConfig.
+// 2. Add a creator to the appropriate proxy creator map in core.
 package proxy
 
 import (
@@ -15,18 +15,16 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/GFW-knocker/Xray-core/app/dispatcher"
+	"github.com/GFW-knocker/Xray-core/app/routing"
+	"github.com/GFW-knocker/Xray-core/app/stats"
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/protocol"
 	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/common/signal"
-	"github.com/GFW-knocker/Xray-core/features/routing"
-	"github.com/GFW-knocker/Xray-core/features/stats"
 	mvencryption "github.com/GFW-knocker/Xray-core/proxy/mvless/encryption"
 	"github.com/GFW-knocker/Xray-core/proxy/vless/encryption"
-	"github.com/GFW-knocker/Xray-core/transport"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 	"github.com/GFW-knocker/Xray-core/transport/internet/finalmask"
 	"github.com/GFW-knocker/Xray-core/transport/internet/reality"
@@ -71,7 +69,7 @@ type Inbound interface {
 // An Outbound process outbound connections.
 type Outbound interface {
 	// Process processes the given connection. The given dialer may be used to dial a system outbound connection.
-	Process(context.Context, *transport.Link, internet.Dialer) error
+	Process(context.Context, *buf.Link, internet.Dialer) error
 }
 
 // UserManager is the interface for Inbounds and Outbounds that can manage their users.
@@ -90,10 +88,6 @@ type UserManager interface {
 
 	// Get users count.
 	GetUsersCount(context.Context) int64
-}
-
-type GetInbound interface {
-	GetInbound() Inbound
 }
 
 type GetOutbound interface {
@@ -740,7 +734,7 @@ func UnwrapRawConn(conn net.Conn) (net.Conn, stats.Counter, stats.Counter) {
 
 // CopyRawConnIfExist use the most efficient copy method.
 // - If caller don't want to turn on splice, do not pass in both reader conn and writer conn
-// - writer are from *transport.Link
+// - writer are from *buf.Link
 func CopyRawConnIfExist(ctx context.Context, readerConn net.Conn, writerConn net.Conn, writer buf.Writer, timer *signal.ActivityTimer, inTimer *signal.ActivityTimer) error {
 	readerConn, readCounter, _ := UnwrapRawConn(readerConn)
 	writerConn, _, writeCounter := UnwrapRawConn(writerConn)
@@ -777,7 +771,7 @@ func CopyRawConnIfExist(ctx context.Context, readerConn net.Conn, writerConn net
 		}
 		if splice {
 			errors.LogDebug(ctx, "CopyRawConn splice")
-			statWriter, _ := writer.(*dispatcher.SizeStatWriter)
+			statWriter, _ := writer.(*buf.SizeStatWriter)
 			//runtime.Gosched() // necessary
 			timer.SetTimeout(24 * time.Hour) // prevent leak, just in case
 			if inTimer != nil {

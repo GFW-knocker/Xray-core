@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"time"
 
+	dns_feature "github.com/GFW-knocker/Xray-core/app/dns/types"
+	"github.com/GFW-knocker/Xray-core/app/routing"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/crypto"
 	"github.com/GFW-knocker/Xray-core/common/errors"
@@ -19,8 +21,6 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/protocol/dns"
 	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/common/utils"
-	dns_feature "github.com/GFW-knocker/Xray-core/features/dns"
-	"github.com/GFW-knocker/Xray-core/features/routing"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 	utls "github.com/refraction-networking/utls"
 	"golang.org/x/net/http2"

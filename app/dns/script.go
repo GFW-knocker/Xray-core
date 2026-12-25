@@ -3,12 +3,12 @@ package dns
 import (
 	"time"
 
+	"github.com/GFW-knocker/Xray-core/app/dns/types"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/geodata"
 	"github.com/GFW-knocker/Xray-core/common/log"
 	xlua "github.com/GFW-knocker/Xray-core/common/lua"
 	"github.com/GFW-knocker/Xray-core/common/net"
-	"github.com/GFW-knocker/Xray-core/features/dns"
 	lua "github.com/yuin/gopher-lua"
 )
 

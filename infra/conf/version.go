@@ -1,10 +1,8 @@
 package conf
 
 import (
-	"strconv"
-
 	"github.com/GFW-knocker/Xray-core/app/version"
-	"github.com/GFW-knocker/Xray-core/core"
+	coreversion "github.com/GFW-knocker/Xray-core/common/version"
 )
 
 type VersionConfig struct {
@@ -13,10 +11,8 @@ type VersionConfig struct {
 }
 
 func (c *VersionConfig) Build() (*version.Config, error) {
-	coreVersion := strconv.Itoa(int(core.Version_x)) + "." + strconv.Itoa(int(core.Version_y)) + "." + strconv.Itoa(int(core.Version_z))
-
 	return &version.Config{
-		CoreVersion: coreVersion,
+		CoreVersion: coreversion.String(),
 		MinVersion:  c.MinVersion,
 		MaxVersion:  c.MaxVersion,
 	}, nil

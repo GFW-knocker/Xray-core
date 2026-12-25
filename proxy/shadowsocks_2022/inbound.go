@@ -4,7 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/GFW-knocker/Xray-core/common"
+	"github.com/GFW-knocker/Xray-core/app/policy"
+	"github.com/GFW-knocker/Xray-core/app/routing"
 	"github.com/GFW-knocker/Xray-core/common/antireplay"
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/errors"
@@ -12,17 +13,9 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/protocol"
 	"github.com/GFW-knocker/Xray-core/common/session"
-	"github.com/GFW-knocker/Xray-core/core"
-	"github.com/GFW-knocker/Xray-core/features/policy"
-	"github.com/GFW-knocker/Xray-core/features/routing"
+	"github.com/GFW-knocker/Xray-core/proxy"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 )
-
-func init() {
-	common.Must(common.RegisterConfig((*ServerConfig)(nil), func(ctx context.Context, config interface{}) (interface{}, error) {
-		return NewServer(ctx, config.(*ServerConfig))
-	}))
-}
 
 type Inbound struct {
 	networks      []net.Network
@@ -31,7 +24,7 @@ type Inbound struct {
 	user          *protocol.MemoryUser
 	saltFilter    *antireplay.ReplayFilter[[32]byte]
 	udpCodec      *UDPServerCodec
-	policyManager policy.Manager
+	policyManager *policy.Instance
 }
 
 func NewServer(ctx context.Context, config *ServerConfig) (*Inbound, error) {
@@ -63,7 +56,7 @@ func NewServer(ctx context.Context, config *ServerConfig) (*Inbound, error) {
 		return nil, err
 	}
 
-	v := core.MustFromContext(ctx)
+	deps := proxy.DependenciesFromContext(ctx)
 	return &Inbound{
 		networks:      networks,
 		method:        method,
@@ -71,7 +64,7 @@ func NewServer(ctx context.Context, config *ServerConfig) (*Inbound, error) {
 		saltFilter:    antireplay.NewMapFilter[[32]byte](60),
 		user:          user,
 		udpCodec:      udpCodec,
-		policyManager: v.GetFeature(policy.ManagerType()).(policy.Manager),
+		policyManager: deps.Policy,
 	}, nil
 }
 

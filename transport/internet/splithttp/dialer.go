@@ -20,6 +20,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/net/cnc"
+	"github.com/GFW-knocker/Xray-core/common/pipe"
 	"github.com/GFW-knocker/Xray-core/common/signal/done"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 	"github.com/GFW-knocker/Xray-core/transport/internet/browser_dialer"
@@ -29,7 +30,6 @@ import (
 	"github.com/GFW-knocker/Xray-core/transport/internet/reality"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 	"github.com/GFW-knocker/Xray-core/transport/internet/tls"
-	"github.com/GFW-knocker/Xray-core/transport/pipe"
 	"github.com/apernet/quic-go"
 	"github.com/apernet/quic-go/http3"
 	"golang.org/x/net/http2"
@@ -246,7 +246,7 @@ func createHTTPClient(dest net.Destination, streamSettings *internet.MemoryStrea
 					tr.Close()
 					return nil, err
 				}
-				context.AfterFunc(conn.Context(), func() { tr.Close(); pktConn.Close() })
+				context.AfterFunc(conn.Context(), func() { pktConn.Close(); tr.Close() })
 
 				// XHTTP has no rate exchange, so "brutal" has no peer rate and
 				// runs BBR; "force-brutal" sends at brutalUp.
@@ -296,10 +296,6 @@ func createHTTPClient(dest net.Destination, streamSettings *internet.MemoryStrea
 	}
 
 	return client
-}
-
-func init() {
-	common.Must(internet.RegisterTransportDialer(protocolName, Dial))
 }
 
 func Dial(ctx context.Context, dest net.Destination, streamSettings *internet.MemoryStreamConfig) (stat.Connection, error) {

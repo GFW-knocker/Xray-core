@@ -9,7 +9,7 @@ import (
 
 	"github.com/GFW-knocker/Xray-core/common"
 	. "github.com/GFW-knocker/Xray-core/common/buf"
-	"github.com/GFW-knocker/Xray-core/transport/pipe"
+	"github.com/GFW-knocker/Xray-core/common/pipe"
 	"github.com/google/go-cmp/cmp"
 )
 

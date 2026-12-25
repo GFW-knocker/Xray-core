@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/GFW-knocker/Xray-core/common/geodata"
+	_ "github.com/GFW-knocker/Xray-core/core" // Install the default transport table for the runtime check.
 	. "github.com/GFW-knocker/Xray-core/infra/conf"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 	"github.com/GFW-knocker/Xray-core/transport/internet/finalmask/filter"

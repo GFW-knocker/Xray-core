@@ -10,7 +10,6 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/session"
-	"github.com/GFW-knocker/Xray-core/transport"
 )
 
 func TestUnconditionalBlockFastPath(t *testing.T) {
@@ -29,7 +28,7 @@ func TestUnconditionalBlockFastPath(t *testing.T) {
 				Target: net.Destination{Network: network, Address: net.DomainAddress("blocked.invalid"), Port: 443},
 			}})
 			var output bytes.Buffer
-			link := &transport.Link{
+			link := &buf.Link{
 				Reader: buf.NewReader(bytes.NewReader(nil)),
 				Writer: &buf.BufferToBytesWriter{Writer: &output},
 			}

@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	routing_session "github.com/GFW-knocker/Xray-core/app/router/session"
+	"github.com/GFW-knocker/Xray-core/app/routing"
 	"github.com/GFW-knocker/Xray-core/common/geodata"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/session"
-	"github.com/GFW-knocker/Xray-core/features/routing"
-	routing_session "github.com/GFW-knocker/Xray-core/features/routing/session"
 	lua "github.com/yuin/gopher-lua"
 )
 

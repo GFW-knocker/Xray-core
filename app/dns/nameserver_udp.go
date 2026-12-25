@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	dns_feature "github.com/GFW-knocker/Xray-core/app/dns/types"
+	"github.com/GFW-knocker/Xray-core/app/routing"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/errors"
@@ -16,9 +18,6 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/protocol/dns"
 	udp_proto "github.com/GFW-knocker/Xray-core/common/protocol/udp"
 	"github.com/GFW-knocker/Xray-core/common/task"
-	dns_feature "github.com/GFW-knocker/Xray-core/features/dns"
-	"github.com/GFW-knocker/Xray-core/features/routing"
-	"github.com/GFW-knocker/Xray-core/transport"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 	"github.com/GFW-knocker/Xray-core/transport/internet/udp"
 	"golang.org/x/net/dns/dnsmessage"
@@ -90,12 +89,12 @@ type localUDPDispatcher struct {
 	routing.Dispatcher
 }
 
-func (*localUDPDispatcher) Dispatch(ctx context.Context, dest net.Destination) (*transport.Link, error) {
+func (*localUDPDispatcher) Dispatch(ctx context.Context, dest net.Destination) (*buf.Link, error) {
 	conn, err := internet.DialSystem(ctx, dest, nil)
 	if err != nil {
 		return nil, err
 	}
-	return &transport.Link{
+	return &buf.Link{
 		Reader: &struct {
 			buf.Reader
 			io.Closer

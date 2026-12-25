@@ -11,14 +11,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/GFW-knocker/Xray-core/app/policy"
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	xnet "github.com/GFW-knocker/Xray-core/common/net"
+	"github.com/GFW-knocker/Xray-core/common/pipe"
 	"github.com/GFW-knocker/Xray-core/common/session"
-	"github.com/GFW-knocker/Xray-core/features/policy"
-	"github.com/GFW-knocker/Xray-core/transport"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
-	"github.com/GFW-knocker/Xray-core/transport/pipe"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 )
 
@@ -55,7 +54,7 @@ func echoOnEdge(t *testing.T, netStack *stack.Stack, port uint16) {
 func processHandler(t *testing.T, edge *routingEdge) *Handler {
 	t.Helper()
 	h := handlerForRoutingEdge(t, edge, []string{clientAddress + "/32"})
-	h.policyManager = policy.DefaultManager{}
+	h.policyManager = new(policy.Instance)
 	return h
 }
 
@@ -87,7 +86,7 @@ func TestProcessCarriesATCPConnection(t *testing.T) {
 	go func() {
 		done <- handler.Process(
 			contextForTarget(ctx, xnet.TCPDestination(xnet.ParseAddress(edgeAddress), 90)),
-			&transport.Link{Reader: upReader, Writer: downWriter},
+			&buf.Link{Reader: upReader, Writer: downWriter},
 			stubDialer{},
 		)
 	}()
@@ -169,7 +168,7 @@ func TestProcessRefusesAnUnsupportedNetwork(t *testing.T) {
 
 	err := handler.Process(
 		contextForTarget(ctx, target),
-		&transport.Link{Reader: upReader, Writer: downWriter},
+		&buf.Link{Reader: upReader, Writer: downWriter},
 		stubDialer{},
 	)
 	if err == nil {

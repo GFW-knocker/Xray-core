@@ -9,11 +9,22 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
+	"github.com/GFW-knocker/Xray-core/common/pipe"
 	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/proxy/mvless"
-	"github.com/GFW-knocker/Xray-core/transport"
-	"github.com/GFW-knocker/Xray-core/transport/pipe"
 )
+
+func TestXDrivePoolLimits(t *testing.T) {
+	client := NewClient(t.Context(), &mvless.Multiplex{
+		XudpMaxInnerConns: 1, MaxReuseTimes: 4, XudpMaxReuseTimes: 8,
+	}, "xdrive", nil)
+	want := ClientStrategy{MaxInnerConns: 128, MaxReuseTimes: 65535}
+	for _, pool := range []*Pool{client.tcp, client.udp} {
+		if pool == nil || pool.strategy != want {
+			t.Fatalf("expected both xdrive pools to use %+v", want)
+		}
+	}
+}
 
 func TestClientUDP443Policy(t *testing.T) {
 	ctx := session.ContextWithOutbounds(t.Context(), []*session.Outbound{{
@@ -22,13 +33,13 @@ func TestClientUDP443Policy(t *testing.T) {
 	for _, policy := range []string{"reject", "skip"} {
 		t.Run(policy, func(t *testing.T) {
 			opened := false
-			client := NewClient(ctx, &mvless.Multiplex{Concurrency: 1, XudpProxyUDP443: policy}, "", func(context.Context) (context.Context, *transport.Link, error) {
+			client := NewClient(ctx, &mvless.Multiplex{MaxInnerConns: 1, XudpProxyUDP443: policy}, "", func(context.Context) (context.Context, *buf.Link, error) {
 				opened = true
 				return nil, nil, context.Canceled
 			})
 			r, w := pipe.New()
 			common.Close(w)
-			handled, err := client.Dispatch(ctx, &transport.Link{Reader: r})
+			handled, err := client.Dispatch(ctx, &buf.Link{Reader: r})
 			wantRejected := policy == "reject"
 			if opened || handled != wantRejected || (err != nil) != wantRejected {
 				t.Fatalf("Dispatch() = (%t, %v), opened carrier = %t, want rejected = %t without opening a carrier", handled, err, opened, wantRejected)
@@ -42,7 +53,7 @@ func TestClientWithoutPoolLeavesUDP443ToOutbound(t *testing.T) {
 		Target: net.UDPDestination(net.LocalHostIP, 443),
 	}})
 	client := NewClient(ctx, &mvless.Multiplex{XudpProxyUDP443: "reject"}, "", nil)
-	if handled, err := client.Dispatch(ctx, &transport.Link{}); handled || err != nil {
+	if handled, err := client.Dispatch(ctx, &buf.Link{}); handled || err != nil {
 		t.Fatalf("Dispatch without a pool = (%t, %v), want fallback", handled, err)
 	}
 }
@@ -55,26 +66,24 @@ func TestClientLegacyNegativePools(t *testing.T) {
 		target        net.Destination
 		handled, open bool
 	}{
-		{"TCP off", &mvless.Multiplex{Concurrency: -1, XudpConcurrency: 8}, net.TCPDestination(net.LocalHostIP, 80), false, false},
-		{"TCP off, UDP pool", &mvless.Multiplex{Concurrency: -1, XudpConcurrency: 8}, net.UDPDestination(net.LocalHostIP, 53), true, true},
-		{"UDP off", &mvless.Multiplex{Concurrency: 8, XudpConcurrency: -1}, net.UDPDestination(net.LocalHostIP, 53), false, false},
-		{"UDP off, TCP pool", &mvless.Multiplex{Concurrency: 8, XudpConcurrency: -1}, net.TCPDestination(net.LocalHostIP, 80), true, true},
-		{"UDP off still rejects UDP/443", &mvless.Multiplex{Concurrency: 8, XudpConcurrency: -1}, net.UDPDestination(net.LocalHostIP, 443), true, false},
-		{"UDP off allows UDP/443", &mvless.Multiplex{Concurrency: 8, XudpConcurrency: -1, XudpProxyUDP443: "allow"}, net.UDPDestination(net.LocalHostIP, 443), false, false},
-		{"UDP shares the TCP pool", &mvless.Multiplex{Concurrency: 8}, net.UDPDestination(net.LocalHostIP, 53), true, true},
+		{"TCP off", &mvless.Multiplex{MaxInnerConns: -1, XudpMaxInnerConns: 8}, net.TCPDestination(net.LocalHostIP, 80), false, false},
+		{"TCP off, UDP pool", &mvless.Multiplex{MaxInnerConns: -1, XudpMaxInnerConns: 8}, net.UDPDestination(net.LocalHostIP, 53), true, true},
+		{"UDP off", &mvless.Multiplex{MaxInnerConns: 8, XudpMaxInnerConns: -1}, net.UDPDestination(net.LocalHostIP, 53), false, false},
+		{"UDP off, TCP pool", &mvless.Multiplex{MaxInnerConns: 8, XudpMaxInnerConns: -1}, net.TCPDestination(net.LocalHostIP, 80), true, true},
+		{"UDP off still rejects UDP/443", &mvless.Multiplex{MaxInnerConns: 8, XudpMaxInnerConns: -1}, net.UDPDestination(net.LocalHostIP, 443), true, false},
+		{"UDP off allows UDP/443", &mvless.Multiplex{MaxInnerConns: 8, XudpMaxInnerConns: -1, XudpProxyUDP443: "allow"}, net.UDPDestination(net.LocalHostIP, 443), false, false},
+		{"UDP shares the TCP pool", &mvless.Multiplex{MaxInnerConns: 8}, net.UDPDestination(net.LocalHostIP, 53), true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := session.ContextWithOutbounds(t.Context(), []*session.Outbound{{Target: tc.target}})
-			config, err := NormalizeConfig(tc.config)
-			common.Must(err)
 			opened := false
-			client := NewClient(ctx, config, "", func(context.Context) (context.Context, *transport.Link, error) {
+			client := NewClient(ctx, tc.config, "", func(context.Context) (context.Context, *buf.Link, error) {
 				opened = true
 				return nil, nil, errors.New("test")
 			})
 			r, w := pipe.New()
 			common.Close(w)
-			handled, _ := client.Dispatch(ctx, &transport.Link{Reader: r, Writer: buf.Discard})
+			handled, _ := client.Dispatch(ctx, &buf.Link{Reader: r, Writer: buf.Discard})
 			if handled != tc.handled || opened != tc.open {
 				t.Fatalf("handled %t, opened %t; want %t, %t", handled, opened, tc.handled, tc.open)
 			}
@@ -86,12 +95,12 @@ func TestPoolFailure(t *testing.T) {
 	calls := 0
 	owner, stop := context.WithCancel(context.Background())
 	defer stop()
-	pool := NewPool(owner, ClientStrategy{}, func(context.Context) (context.Context, *transport.Link, error) {
+	pool := NewPool(owner, ClientStrategy{}, func(context.Context) (context.Context, *buf.Link, error) {
 		calls++
 		return nil, nil, errors.New("test")
 	})
 	ctx := testOutboundContext()
-	s := NewSession(ctx, &transport.Link{Writer: buf.Discard})
+	s := NewSession(ctx, &buf.Link{Writer: buf.Discard})
 	if err := pool.Admit(ctx, s); err == nil || calls != 1 {
 		t.Fatalf("expected one failed opening, got %d calls and %v", calls, err)
 	}
@@ -101,7 +110,7 @@ func TestClientWorkerEOF(t *testing.T) {
 	reader, writer := pipe.New(pipe.WithoutSizeLimit())
 	common.Must(writer.Close())
 
-	worker := NewClientWorker(context.Background(), transport.Link{Reader: reader, Writer: writer}, ClientStrategy{})
+	worker := NewClientWorker(context.Background(), buf.Link{Reader: reader, Writer: writer}, ClientStrategy{})
 
 	select {
 	case <-worker.WaitClosed():
@@ -110,7 +119,7 @@ func TestClientWorkerEOF(t *testing.T) {
 	}
 
 	ctx := testOutboundContext()
-	f := worker.TryAdmit(ctx, NewSession(ctx, &transport.Link{Writer: buf.Discard}))
+	f := worker.TryAdmit(ctx, NewSession(ctx, &buf.Link{Writer: buf.Discard}))
 	if f {
 		t.Error("expected failed dispatching, but actually not")
 	}
@@ -119,10 +128,10 @@ func TestClientWorkerEOF(t *testing.T) {
 func TestClientWorkerClose(t *testing.T) {
 	r1, w1 := pipe.New(pipe.WithoutSizeLimit())
 	r2, w2 := pipe.New(pipe.WithoutSizeLimit())
-	links := []*transport.Link{{Reader: r1, Writer: w1}, {Reader: r2, Writer: w2}}
+	links := []*buf.Link{{Reader: r1, Writer: w1}, {Reader: r2, Writer: w2}}
 	owner, stop := context.WithCancel(context.Background())
 	defer stop()
-	pool := NewPool(owner, ClientStrategy{MaxConcurrency: 4, MaxConnection: 4}, func(ctx context.Context) (context.Context, *transport.Link, error) {
+	pool := NewPool(owner, ClientStrategy{MaxInnerConns: 4, MaxReuseTimes: 4}, func(ctx context.Context) (context.Context, *buf.Link, error) {
 		if len(links) == 0 {
 			return nil, nil, errors.New("unexpected opening")
 		}
@@ -131,11 +140,11 @@ func TestClientWorkerClose(t *testing.T) {
 		return ctx, link, nil
 	})
 	ctx := testOutboundContext()
-	worker1 := NewSession(ctx, &transport.Link{Writer: buf.Discard})
+	worker1 := NewSession(ctx, &buf.Link{Writer: buf.Discard})
 	common.Must(pool.Admit(ctx, worker1))
 	tr1, tw1 := pipe.New(pipe.WithoutSizeLimit())
 	ctx1 := session.ContextWithOutbounds(context.Background(), []*session.Outbound{{Target: net.TCPDestination(net.DomainAddress("www.example.com"), 80)}})
-	child1 := NewSession(ctx1, &transport.Link{Reader: tr1, Writer: tw1})
+	child1 := NewSession(ctx1, &buf.Link{Reader: tr1, Writer: tw1})
 	common.Must(pool.Admit(ctx1, child1))
 	go fetchInput(ctx1, child1)
 	defer tw1.Close()
@@ -147,7 +156,7 @@ func TestClientWorkerClose(t *testing.T) {
 	}
 	tr2, tw2 := pipe.New(pipe.WithoutSizeLimit())
 	ctx2 := session.ContextWithOutbounds(context.Background(), []*session.Outbound{{Target: net.TCPDestination(net.DomainAddress("www.example.com"), 80)}})
-	child2 := NewSession(ctx2, &transport.Link{Reader: tr2, Writer: tw2})
+	child2 := NewSession(ctx2, &buf.Link{Reader: tr2, Writer: tw2})
 	common.Must(pool.Admit(ctx2, child2))
 	go fetchInput(ctx2, child2)
 	defer tw2.Close()
@@ -157,7 +166,7 @@ func TestClientWorkerClose(t *testing.T) {
 func TestClientWorkerUDPSource(t *testing.T) {
 	downR, downW := pipe.New(pipe.WithoutSizeLimit())
 	upR, upW := pipe.New(pipe.WithoutSizeLimit())
-	worker := NewClientWorker(context.Background(), transport.Link{Reader: downR, Writer: upW}, ClientStrategy{})
+	worker := NewClientWorker(context.Background(), buf.Link{Reader: downR, Writer: upW}, ClientStrategy{})
 	t.Cleanup(func() {
 		worker.Close()
 		downW.Close()
@@ -173,7 +182,7 @@ func TestClientWorkerUDPSource(t *testing.T) {
 	ctx := session.ContextWithOutbounds(context.Background(), []*session.Outbound{{
 		Target: net.UDPDestination(net.ParseAddress("8.8.8.8"), 53),
 	}})
-	child := NewSession(ctx, &transport.Link{Reader: inR, Writer: outW})
+	child := NewSession(ctx, &buf.Link{Reader: inR, Writer: outW})
 	if !worker.TryAdmit(ctx, child) {
 		t.Fatal("failed to dispatch")
 	}

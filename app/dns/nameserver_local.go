@@ -4,11 +4,11 @@ import (
 	"context"
 	"time"
 
+	"github.com/GFW-knocker/Xray-core/app/dns/localdns"
+	"github.com/GFW-knocker/Xray-core/app/dns/types"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/log"
 	"github.com/GFW-knocker/Xray-core/common/net"
-	"github.com/GFW-knocker/Xray-core/features/dns"
-	"github.com/GFW-knocker/Xray-core/features/dns/localdns"
 )
 
 // LocalNameServer is an wrapper over local DNS feature.

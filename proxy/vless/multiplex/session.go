@@ -12,7 +12,6 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/common/xudp"
-	"github.com/GFW-knocker/Xray-core/transport"
 )
 
 // Session has one physical owner. Parent guards phase and registry identity;
@@ -42,7 +41,7 @@ const (
 )
 
 // NewSession prepares initiating metadata before any physical admission lock.
-func NewSession(ctx context.Context, link *transport.Link) *Session {
+func NewSession(ctx context.Context, link *buf.Link) *Session {
 	outbounds := session.OutboundsFromContext(ctx)
 	target := outbounds[len(outbounds)-1].Target
 	s := &Session{

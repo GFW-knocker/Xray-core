@@ -3,9 +3,7 @@ package websocket
 import (
 	"net/http"
 
-	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/utils"
-	"github.com/GFW-knocker/Xray-core/transport/internet"
 )
 
 func (c *Config) GetNormalizedPath() string {
@@ -27,10 +25,4 @@ func (c *Config) GetRequestHeader() http.Header {
 	}
 	utils.TryDefaultHeadersWith(header, "ws")
 	return header
-}
-
-func init() {
-	common.Must(internet.RegisterProtocolConfigCreator(protocolName, func() interface{} {
-		return new(Config)
-	}))
 }

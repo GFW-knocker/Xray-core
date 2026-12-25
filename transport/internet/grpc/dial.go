@@ -6,7 +6,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/GFW-knocker/Xray-core/common"
 	c "github.com/GFW-knocker/Xray-core/common/ctx"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
@@ -32,10 +31,6 @@ func Dial(ctx context.Context, dest net.Destination, streamSettings *internet.Me
 		return nil, errors.New("failed to dial gRPC").Base(err)
 	}
 	return stat.Connection(conn), nil
-}
-
-func init() {
-	common.Must(internet.RegisterTransportDialer(protocolName, Dial))
 }
 
 type dialerConf struct {

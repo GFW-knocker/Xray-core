@@ -3,9 +3,9 @@ package dns
 import (
 	"context"
 
+	"github.com/GFW-knocker/Xray-core/app/dns/types"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
-	"github.com/GFW-knocker/Xray-core/features/dns"
 )
 
 type FakeDNSServer struct {

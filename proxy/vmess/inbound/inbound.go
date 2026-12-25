@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/GFW-knocker/Xray-core/app/policy"
+	"github.com/GFW-knocker/Xray-core/app/routing"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	c "github.com/GFW-knocker/Xray-core/common/ctx"
@@ -16,14 +18,10 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/protocol"
 	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/common/uuid"
-	"github.com/GFW-knocker/Xray-core/core"
-	feature_inbound "github.com/GFW-knocker/Xray-core/features/inbound"
-	"github.com/GFW-knocker/Xray-core/features/policy"
-	"github.com/GFW-knocker/Xray-core/features/routing"
+	"github.com/GFW-knocker/Xray-core/proxy"
 	"github.com/GFW-knocker/Xray-core/proxy/vless/multiplex"
 	"github.com/GFW-knocker/Xray-core/proxy/vmess"
 	"github.com/GFW-knocker/Xray-core/proxy/vmess/encoding"
-	"github.com/GFW-knocker/Xray-core/transport"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 )
 
@@ -103,22 +101,20 @@ func (v *userByEmail) Remove(email string) bool {
 
 // Handler is an inbound connection handler that handles messages in VMess protocol.
 type Handler struct {
-	policyManager         policy.Manager
-	inboundHandlerManager feature_inbound.Manager
-	clients               *vmess.TimedUserValidator
-	usersByEmail          *userByEmail
-	sessionHistory        *encoding.SessionHistory
+	policyManager  *policy.Instance
+	clients        *vmess.TimedUserValidator
+	usersByEmail   *userByEmail
+	sessionHistory *encoding.SessionHistory
 }
 
 // New creates a new VMess inbound handler.
 func New(ctx context.Context, config *Config) (*Handler, error) {
-	v := core.MustFromContext(ctx)
+	deps := proxy.DependenciesFromContext(ctx)
 	handler := &Handler{
-		policyManager:         v.GetFeature(policy.ManagerType()).(policy.Manager),
-		inboundHandlerManager: v.GetFeature(feature_inbound.ManagerType()).(feature_inbound.Manager),
-		clients:               vmess.NewTimedUserValidator(),
-		usersByEmail:          newUserByEmail(config.GetDefaultValue()),
-		sessionHistory:        encoding.NewSessionHistory(),
+		policyManager:  deps.Policy,
+		clients:        vmess.NewTimedUserValidator(),
+		usersByEmail:   newUserByEmail(config.GetDefaultValue()),
+		sessionHistory: encoding.NewSessionHistory(),
 	}
 
 	for _, user := range config.User {
@@ -254,7 +250,7 @@ func (h *Handler) Process(ctx context.Context, network net.Network, connection s
 		return errors.New("failed to start decoding response").Base(err)
 	}
 	writer.SetFlushNext()
-	link := &transport.Link{Reader: bodyReader, Writer: bodyWriter}
+	link := &buf.Link{Reader: bodyReader, Writer: bodyWriter}
 
 	if request.Command == protocol.RequestCommandMux {
 		worker := multiplex.NewServerWorker(ctx, dispatcher.DispatchLink, link)
@@ -270,10 +266,4 @@ func (h *Handler) Process(ctx context.Context, network net.Network, connection s
 // Stub command generator
 func (h *Handler) generateCommand(ctx context.Context, request *protocol.RequestHeader) protocol.ResponseCommand {
 	return nil
-}
-
-func init() {
-	common.Must(common.RegisterConfig((*Config)(nil), func(ctx context.Context, config interface{}) (interface{}, error) {
-		return New(ctx, config.(*Config))
-	}))
 }

@@ -5,12 +5,12 @@ import (
 	"sync"
 
 	"github.com/GFW-knocker/Xray-core/common"
+	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/net/cnc"
 	"github.com/GFW-knocker/Xray-core/common/serial"
 	"github.com/GFW-knocker/Xray-core/common/signal/done"
-	"github.com/GFW-knocker/Xray-core/transport"
 )
 
 // OutboundListener is a net.Listener for listening gRPC connections.
@@ -71,7 +71,7 @@ type Outbound struct {
 }
 
 // Dispatch implements outbound.Handler.
-func (co *Outbound) Dispatch(ctx context.Context, link *transport.Link) {
+func (co *Outbound) Dispatch(ctx context.Context, link *buf.Link) {
 	co.access.RLock()
 
 	if co.closed {

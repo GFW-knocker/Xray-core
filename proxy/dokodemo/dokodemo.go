@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/GFW-knocker/Xray-core/app/policy"
+	"github.com/GFW-knocker/Xray-core/app/routing"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/errors"
@@ -13,26 +15,18 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/protocol"
 	"github.com/GFW-knocker/Xray-core/common/session"
-	"github.com/GFW-knocker/Xray-core/core"
-	"github.com/GFW-knocker/Xray-core/features/policy"
-	"github.com/GFW-knocker/Xray-core/features/routing"
-	"github.com/GFW-knocker/Xray-core/transport"
+	"github.com/GFW-knocker/Xray-core/proxy"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 	"github.com/GFW-knocker/Xray-core/transport/internet/tls"
 )
 
-func init() {
-	common.Must(common.RegisterConfig((*Config)(nil), func(ctx context.Context, config interface{}) (interface{}, error) {
-		d := new(DokodemoDoor)
-		err := core.RequireFeatures(ctx, func(pm policy.Manager) error {
-			return d.Init(config.(*Config), pm, session.SockoptFromContext(ctx))
-		})
-		return d, err
-	}))
+func New(ctx context.Context, config *Config) (*DokodemoDoor, error) {
+	d := new(DokodemoDoor)
+	return d, d.Init(config, proxy.DependenciesFromContext(ctx).Policy, session.SockoptFromContext(ctx))
 }
 
 type DokodemoDoor struct {
-	policyManager  policy.Manager
+	policyManager  *policy.Instance
 	config         *Config
 	rewriteAddress net.Address
 	rewritePort    net.Port
@@ -41,7 +35,7 @@ type DokodemoDoor struct {
 }
 
 // Init initializes the DokodemoDoor instance with necessary parameters.
-func (d *DokodemoDoor) Init(config *Config, pm policy.Manager, sockopt *session.Sockopt) error {
+func (d *DokodemoDoor) Init(config *Config, pm *policy.Instance, sockopt *session.Sockopt) error {
 	if len(config.AllowedNetworks) == 0 {
 		return errors.New("no network specified")
 	}
@@ -191,7 +185,7 @@ func (d *DokodemoDoor) Process(ctx context.Context, network net.Network, conn st
 	}
 
 	if err := dispatcher.DispatchLink(
-		ctx, dest, &transport.Link{
+		ctx, dest, &buf.Link{
 			Reader: reader,
 			Writer: writer,
 		},

@@ -126,7 +126,7 @@ func testMvlessTCP(t *testing.T, nativeMux bool) {
 	if nativeMux {
 		port, count := countMvlessTCPCarriers(t, serverPort)
 		outboundPort, carrierCount = port, count.Load
-		multiplex = &mvless.Multiplex{Concurrency: 4}
+		multiplex = &mvless.Multiplex{MaxInnerConns: 4}
 	}
 	clientPort := pickPort(t)
 	clientConfig := &core.Config{

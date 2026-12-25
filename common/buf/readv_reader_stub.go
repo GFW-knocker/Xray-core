@@ -6,7 +6,7 @@ import (
 	"io"
 	"syscall"
 
-	"github.com/GFW-knocker/Xray-core/features/stats"
+	"github.com/GFW-knocker/Xray-core/app/stats"
 )
 
 func useReadV() bool {

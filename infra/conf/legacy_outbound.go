@@ -82,6 +82,10 @@ func decodeNestedServer(protocol, field string, raw json.RawMessage, users neste
 	return nil
 }
 
+// legacyMuxReuseTimes is how many connections "mux" put through one connection
+// over its lifetime. It could not be configured.
+const legacyMuxReuseTimes = 1024
+
 // LegacyMuxConfig is the outbound "mux" object.
 type LegacyMuxConfig struct {
 	Enabled         bool   `json:"enabled"`
@@ -131,9 +135,11 @@ func parseLegacyMux(raw json.RawMessage, settings []byte) (*LegacyMuxConfig, err
 func (m *LegacyMuxConfig) apply(settings proto.Message) bool {
 	forVLESS := func() *vless.Multiplex {
 		return &vless.Multiplex{
-			Concurrency:     int32(m.Concurrency),
-			XudpConcurrency: int32(m.XudpConcurrency),
-			XudpProxyUDP443: m.XudpProxyUDP443,
+			MaxInnerConns:     int32(m.Concurrency),
+			XudpMaxInnerConns: int32(m.XudpConcurrency),
+			XudpProxyUDP443:   m.XudpProxyUDP443,
+			MaxReuseTimes:     legacyMuxReuseTimes,
+			XudpMaxReuseTimes: legacyMuxReuseTimes,
 		}
 	}
 	switch c := settings.(type) {
@@ -147,9 +153,11 @@ func (m *LegacyMuxConfig) apply(settings proto.Message) bool {
 		c.Multiplex = forVLESS()
 	case *mvlessoutbound.Config:
 		c.Multiplex = &mvless.Multiplex{
-			Concurrency:     int32(m.Concurrency),
-			XudpConcurrency: int32(m.XudpConcurrency),
-			XudpProxyUDP443: m.XudpProxyUDP443,
+			MaxInnerConns:     int32(m.Concurrency),
+			XudpMaxInnerConns: int32(m.XudpConcurrency),
+			XudpProxyUDP443:   m.XudpProxyUDP443,
+			MaxReuseTimes:     legacyMuxReuseTimes,
+			XudpMaxReuseTimes: legacyMuxReuseTimes,
 		}
 	default:
 		return false

@@ -21,7 +21,7 @@ produces from the current VLESS sources.
 
 Both need:
 
-- `protoc` and `protoc-gen-go` at the versions named in `core/config.pb.go`'s
+- `protoc` and `protoc-gen-go` at the versions named in `core/configpb/config.pb.go`'s
   header — on `PATH` or via `$PROTOC` / `$PROTOC_GEN_GO`. `sync-mvless.sh`
   checks the generated headers and tells you the exact versions if they're wrong.
 - `gofumpt` at `GOFUMPT_VERSION` (kept in step with

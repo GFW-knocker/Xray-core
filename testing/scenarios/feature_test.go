@@ -11,8 +11,6 @@ import (
 	"github.com/GFW-knocker/Xray-core/app/dispatcher"
 	"github.com/GFW-knocker/Xray-core/app/log"
 	"github.com/GFW-knocker/Xray-core/app/proxyman"
-	_ "github.com/GFW-knocker/Xray-core/app/proxyman/inbound"
-	_ "github.com/GFW-knocker/Xray-core/app/proxyman/outbound"
 	"github.com/GFW-knocker/Xray-core/app/router"
 	"github.com/GFW-knocker/Xray-core/common"
 	clog "github.com/GFW-knocker/Xray-core/common/log"

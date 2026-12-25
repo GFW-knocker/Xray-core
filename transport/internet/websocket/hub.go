@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	http_proto "github.com/GFW-knocker/Xray-core/common/protocol/http"
@@ -153,8 +152,4 @@ func (ln *Listener) Addr() net.Addr {
 // Close implements net.Listener.Close().
 func (ln *Listener) Close() error {
 	return ln.listener.Close()
-}
-
-func init() {
-	common.Must(internet.RegisterTransportListener(protocolName, ListenWS))
 }

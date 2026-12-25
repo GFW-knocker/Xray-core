@@ -4,9 +4,9 @@ import (
 	"io"
 	"time"
 
+	"github.com/GFW-knocker/Xray-core/app/stats"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/signal"
-	"github.com/GFW-knocker/Xray-core/features/stats"
 )
 
 type dataHandler func(MultiBuffer)

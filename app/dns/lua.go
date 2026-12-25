@@ -4,11 +4,11 @@ import (
 	"context"
 	"strings"
 
+	"github.com/GFW-knocker/Xray-core/app/dns/localdns"
+	featureDNS "github.com/GFW-knocker/Xray-core/app/dns/types"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	xlua "github.com/GFW-knocker/Xray-core/common/lua"
 	"github.com/GFW-knocker/Xray-core/common/net"
-	featureDNS "github.com/GFW-knocker/Xray-core/features/dns"
-	"github.com/GFW-knocker/Xray-core/features/dns/localdns"
 	lua "github.com/yuin/gopher-lua"
 )
 

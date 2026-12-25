@@ -7,11 +7,11 @@ import (
 
 	"github.com/GFW-knocker/Xray-core/app/router"
 	. "github.com/GFW-knocker/Xray-core/app/router/command"
+	"github.com/GFW-knocker/Xray-core/app/routing"
 	"github.com/GFW-knocker/Xray-core/app/stats"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/geodata"
 	"github.com/GFW-knocker/Xray-core/common/net"
-	"github.com/GFW-knocker/Xray-core/features/routing"
 	"github.com/GFW-knocker/Xray-core/testing/mocks"
 	"github.com/golang/mock/gomock"
 	"github.com/google/go-cmp/cmp"

@@ -24,7 +24,7 @@
 #                                 (used by verify-mvless.sh)
 #
 # Requirements: protoc and protoc-gen-go matching the versions the rest of the
-# repo's *.pb.go files were generated with (see core/config.pb.go's header), and
+# repo's *.pb.go files were generated with (see core/configpb/config.pb.go's header), and
 # gofumpt at GOFUMPT_VERSION -- on PATH, or via $PROTOC, $PROTOC_GEN_GO and
 # $GOFUMPT.
 set -euo pipefail
@@ -193,20 +193,20 @@ done < <(cd "$stage" && find proxy/mvless -name '*.proto')
 # infra/vprotogen compiles in-process and writes "protoc (unknown)" where protoc
 # writes its own version; the generated code is otherwise byte-identical. Take
 # that toolchain line from the reference header, so either generator works.
-ref4="$(sed -n '4p' core/config.pb.go | tr -d '')"
+ref4="$(sed -n '4p' core/configpb/config.pb.go | tr -d '')"
 while IFS= read -r pb; do
 	awk -v l="$ref4" 'NR == 4 { print l; next } { print }' "$pb" >"$pb.tmp" && mv "$pb.tmp" "$pb"
 done < <(find "$stage/proxy/mvless" -name '*.pb.go')
 
-# core/config.pb.go is the repo's reference for the generator toolchain, and CI
+# core/configpb/config.pb.go is the repo's reference for the generator toolchain, and CI
 # (.github/workflows/test.yml, check-proto) requires every *.pb.go to carry the
 # same 4-line header. Fail here rather than committing files that job rejects.
-head -n 4 core/config.pb.go | tr -d '\r' >"$stage/.pbref"
+head -n 4 core/configpb/config.pb.go | tr -d '\r' >"$stage/.pbref"
 while IFS= read -r pb; do
 	if ! head -n 4 "$pb" | tr -d '\r' | cmp -s - "$stage/.pbref"; then
 		echo "sync-mvless: wrong protobuf toolchain; $(basename "$pb") header is" >&2
 		head -n 4 "$pb" | tr -d '\r' | sed 's/^/    /' >&2
-		echo "  but core/config.pb.go requires" >&2
+		echo "  but core/configpb/config.pb.go requires" >&2
 		sed 's/^/    /' "$stage/.pbref" >&2
 		echo >&2
 		echo "  go install google.golang.org/protobuf/cmd/protoc-gen-go@v$(sed -n '3s/.*protoc-gen-go v//p' "$stage/.pbref")" >&2

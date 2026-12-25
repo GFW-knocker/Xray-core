@@ -7,8 +7,8 @@ import (
 	"sync/atomic"
 	"syscall"
 
+	"github.com/GFW-knocker/Xray-core/app/stats"
 	"github.com/GFW-knocker/Xray-core/common/platform"
-	"github.com/GFW-knocker/Xray-core/features/stats"
 )
 
 type allocStrategy struct {

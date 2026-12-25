@@ -4,10 +4,10 @@ import (
 	"context"
 	_ "unsafe"
 
+	"github.com/GFW-knocker/Xray-core/app/outbound"
+	"github.com/GFW-knocker/Xray-core/app/routing"
 	"github.com/GFW-knocker/Xray-core/common/ctx"
 	"github.com/GFW-knocker/Xray-core/common/net"
-	"github.com/GFW-knocker/Xray-core/features/outbound"
-	"github.com/GFW-knocker/Xray-core/features/routing"
 )
 
 //go:linkname IndependentCancelCtx context.newCancelCtx

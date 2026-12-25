@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/GFW-knocker/Xray-core/app/dns/fakedns"
+	"github.com/GFW-knocker/Xray-core/app/dns/types"
 	"github.com/GFW-knocker/Xray-core/common/errors"
-	"github.com/GFW-knocker/Xray-core/features/dns"
 )
 
 type FakeDNSPoolElementConfig struct {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
+	feature_dns "github.com/GFW-knocker/Xray-core/app/dns/types"
 	"github.com/GFW-knocker/Xray-core/common/net"
-	feature_dns "github.com/GFW-knocker/Xray-core/features/dns"
 )
 
 // fakeServer stands in for any name server that is not the system resolver.

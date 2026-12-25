@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/GFW-knocker/Xray-core/app/stats"
 	. "github.com/GFW-knocker/Xray-core/app/stats"
 	"github.com/GFW-knocker/Xray-core/common"
-	"github.com/GFW-knocker/Xray-core/features/stats"
 )
 
 func TestStatsChannel(t *testing.T) {

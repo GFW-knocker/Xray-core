@@ -3,7 +3,6 @@ package tls
 import (
 	"context"
 
-	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/dice"
 )
 
@@ -48,8 +47,4 @@ func New(ctx context.Context, config interface{}) (interface{}, error) {
 		sequence: 0,
 		length:   17,
 	}, nil
-}
-
-func init() {
-	common.Must(common.RegisterConfig((*PacketConfig)(nil), New))
 }

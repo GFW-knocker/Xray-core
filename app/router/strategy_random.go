@@ -4,28 +4,13 @@ import (
 	"context"
 
 	"github.com/GFW-knocker/Xray-core/app/observatory"
-	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/dice"
-	"github.com/GFW-knocker/Xray-core/core"
-	"github.com/GFW-knocker/Xray-core/features/extension"
 )
 
 // RandomStrategy represents a random balancing strategy
 type RandomStrategy struct {
-	FallbackTag string
-
 	ctx         context.Context
-	observatory extension.Observatory
-}
-
-func (s *RandomStrategy) InjectContext(ctx context.Context) {
-	s.ctx = ctx
-	if len(s.FallbackTag) > 0 {
-		common.Must(core.RequireFeatures(s.ctx, func(observatory extension.Observatory) error {
-			s.observatory = observatory
-			return nil
-		}))
-	}
+	observatory observatory.Observatory
 }
 
 func (s *RandomStrategy) GetPrincipleTarget(strings []string) []string {

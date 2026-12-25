@@ -4,12 +4,11 @@ import (
 	"context"
 
 	proxyman "github.com/GFW-knocker/Xray-core/app/proxyman"
-	"github.com/GFW-knocker/Xray-core/common"
+	"github.com/GFW-knocker/Xray-core/app/routing"
+	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/session"
-	"github.com/GFW-knocker/Xray-core/core"
-	"github.com/GFW-knocker/Xray-core/features/routing"
-	"github.com/GFW-knocker/Xray-core/transport"
+	"github.com/GFW-knocker/Xray-core/proxy"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 )
 
@@ -19,7 +18,7 @@ type Loopback struct {
 	dispatcherInstance routing.Dispatcher
 }
 
-func (l *Loopback) Process(ctx context.Context, link *transport.Link, _ internet.Dialer) error {
+func (l *Loopback) Process(ctx context.Context, link *buf.Link, _ internet.Dialer) error {
 	outbounds := session.OutboundsFromContext(ctx)
 	ob := outbounds[len(outbounds)-1]
 	if !ob.Target.IsValid() {
@@ -63,12 +62,7 @@ func (l *Loopback) init(config *Config, dispatcherInstance routing.Dispatcher) e
 	return nil
 }
 
-func init() {
-	common.Must(common.RegisterConfig((*Config)(nil), func(ctx context.Context, config interface{}) (interface{}, error) {
-		l := new(Loopback)
-		err := core.RequireFeatures(ctx, func(dispatcherInstance routing.Dispatcher) error {
-			return l.init(config.(*Config), dispatcherInstance)
-		})
-		return l, err
-	}))
+func New(ctx context.Context, config *Config) (*Loopback, error) {
+	l := new(Loopback)
+	return l, l.init(config, proxy.DependenciesFromContext(ctx).Dispatcher)
 }

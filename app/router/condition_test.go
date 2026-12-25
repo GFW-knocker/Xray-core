@@ -8,14 +8,14 @@ import (
 	"testing"
 
 	. "github.com/GFW-knocker/Xray-core/app/router"
+	routing_session "github.com/GFW-knocker/Xray-core/app/router/session"
+	"github.com/GFW-knocker/Xray-core/app/routing"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/geodata"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/protocol"
 	"github.com/GFW-knocker/Xray-core/common/protocol/http"
 	"github.com/GFW-knocker/Xray-core/common/session"
-	"github.com/GFW-knocker/Xray-core/features/routing"
-	routing_session "github.com/GFW-knocker/Xray-core/features/routing/session"
 )
 
 func withBackground() routing.Context {

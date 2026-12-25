@@ -3,15 +3,14 @@ package outbound
 import (
 	"context"
 
-	"github.com/GFW-knocker/Xray-core/common"
+	"github.com/GFW-knocker/Xray-core/app/outbound"
+	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/session"
-	"github.com/GFW-knocker/Xray-core/features/outbound"
 	"github.com/GFW-knocker/Xray-core/proxy/vless"
 	"github.com/GFW-knocker/Xray-core/proxy/vless/encoding"
 	vlessoutbound "github.com/GFW-knocker/Xray-core/proxy/vless/outbound"
-	"github.com/GFW-knocker/Xray-core/transport"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 )
@@ -19,34 +18,32 @@ import (
 // Version replaces vless's 0 in both the request and the reply. Nothing else changes.
 const Version = byte(0x78)
 
-func init() {
-	common.Must(common.RegisterConfig((*Config)(nil), func(ctx context.Context, config interface{}) (interface{}, error) {
-		c := config.(*Config)
-		vnext := c.Vnext
-		if vnext.GetUser().GetAccount() != nil {
-			a, err := vnext.User.Account.GetInstance()
-			if err != nil {
-				return nil, err
-			}
-			// These can't go through the byte swap: Vision needs the raw TLS conn,
-			// encryption writes its handshake first, and reverse dials without our wrapper.
-			if a := a.(*vless.Account); a.Flow != "" || a.Reverse != nil || a.Encryption != "" && a.Encryption != "none" {
-				return nil, errors.New(`jvless doesn't support "flow", "encryption" or "reverse"`)
-			}
-		}
-		// Multiplex opens its connections itself, through the handler in ctx
-		// instead of the dialer given to Process, so that one has to swap too.
-		if full := session.FullHandlerFromContext(ctx); full != nil {
-			if dialer, ok := full.(internet.Dialer); ok {
-				ctx = session.ContextWithFullHandler(ctx, swapHandler{full, swapDialer{dialer}})
-			}
-		}
-		h, err := vlessoutbound.New(ctx, &vlessoutbound.Config{Vnext: vnext, Multiplex: c.Multiplex})
+// New creates a vless outbound that speaks with the swapped version byte.
+func New(ctx context.Context, config *Config) (*Handler, error) {
+	vnext := config.Vnext
+	if vnext.GetUser().GetAccount() != nil {
+		a, err := vnext.User.Account.GetInstance()
 		if err != nil {
 			return nil, err
 		}
-		return &Handler{h}, nil
-	}))
+		// These can't go through the byte swap: Vision needs the raw TLS conn,
+		// encryption writes its handshake first, and reverse dials without our wrapper.
+		if a := a.(*vless.Account); a.Flow != "" || a.Reverse != nil || a.Encryption != "" && a.Encryption != "none" {
+			return nil, errors.New(`jvless doesn't support "flow", "encryption" or "reverse"`)
+		}
+	}
+	// Multiplex opens its connections itself, through the handler in ctx
+	// instead of the dialer given to Process, so that one has to swap too.
+	if full := session.FullHandlerFromContext(ctx); full != nil {
+		if dialer, ok := full.(internet.Dialer); ok {
+			ctx = session.ContextWithFullHandler(ctx, swapHandler{full, swapDialer{dialer}})
+		}
+	}
+	h, err := vlessoutbound.New(ctx, &vlessoutbound.Config{Vnext: vnext, Multiplex: config.Multiplex})
+	if err != nil {
+		return nil, err
+	}
+	return &Handler{h}, nil
 }
 
 // Handler is the vless outbound with the version byte swapped on the wire.
@@ -55,7 +52,7 @@ type Handler struct {
 }
 
 // Process hands vless a dialer whose conns swap the version byte.
-func (h *Handler) Process(ctx context.Context, link *transport.Link, dialer internet.Dialer) error {
+func (h *Handler) Process(ctx context.Context, link *buf.Link, dialer internet.Dialer) error {
 	return h.Handler.Process(ctx, link, swapDialer{dialer})
 }
 

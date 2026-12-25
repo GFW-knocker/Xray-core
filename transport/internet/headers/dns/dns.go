@@ -5,7 +5,6 @@ import (
 	"encoding/binary"
 	"errors"
 
-	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/dice"
 )
 
@@ -116,8 +115,4 @@ func packDomainName(s string, msg []byte) (off1 int, err error) {
 	}
 
 	return off + 1, nil
-}
-
-func init() {
-	common.Must(common.RegisterConfig((*Config)(nil), NewDNS))
 }

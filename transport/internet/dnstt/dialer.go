@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
@@ -101,8 +100,4 @@ func establishDnsttTunnel(ctx context.Context, dest net.Destination, streamSetti
 	log.Printf("established smux session")
 
 	return nil
-}
-
-func init() {
-	common.Must(internet.RegisterTransportDialer(protocolName, Dial))
 }
