@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"math/big"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -143,6 +144,13 @@ func (c *UConn) WebsocketHandshakeContext(ctx context.Context) error {
 	if config.EncryptedClientHelloConfigList != nil {
 		config.NextProtos = []string{"http/1.1"}
 		return c.HandshakeContext(ctx)
+	}
+	// Chrome won't send ApplicationSettingsExtension for h1 request
+	if slices.Equal(ALPN, []string{"http/1.1"}) {
+		c.Extensions = slices.DeleteFunc(c.Extensions, func(extension utls.TLSExtension) bool {
+			_, ok := extension.(*utls.ApplicationSettingsExtensionNew)
+			return ok
+		})
 	}
 	// Iterate over extensions and check for utls.ALPNExtension
 	hasALPNExtension := false

@@ -18,5 +18,6 @@ func (c *JVLessOutboundConfig) Build() (proto.Message, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &outbound.Config{Vnext: m.(*vlessoutbound.Config).Vnext}, nil
+	v := m.(*vlessoutbound.Config)
+	return &outbound.Config{Vnext: v.Vnext, Multiplex: v.Multiplex}, nil
 }

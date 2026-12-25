@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	gotls "crypto/tls"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"strings"
@@ -14,12 +15,23 @@ import (
 	"testing"
 	"time"
 
+	xlog "github.com/GFW-knocker/Xray-core/common/log"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 	"github.com/GFW-knocker/Xray-core/transport/internet/splithttp"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 	"github.com/GFW-knocker/Xray-core/transport/internet/tls"
 )
+
+type testLogHandler struct{}
+
+func (testLogHandler) Handle(msg xlog.Message) { log.Print(msg.String()) }
+
+func TestMain(m *testing.M) {
+	// A log worker waiting on a package-global channel would keep synctest's clock stopped.
+	xlog.RegisterHandler(testLogHandler{})
+	os.Exit(m.Run())
+}
 
 const testPatience = 30 * time.Second
 

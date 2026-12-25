@@ -12,6 +12,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/proxy/vmess"
 	. "github.com/GFW-knocker/Xray-core/proxy/vmess/encoding"
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 )
 
 func toAccount(a *vmess.Account) protocol.Account {
@@ -58,7 +59,7 @@ func TestRequestSerialization(t *testing.T) {
 	actualRequest, err := server.DecodeRequestHeader(buffer, false)
 	common.Must(err)
 
-	if r := cmp.Diff(actualRequest, expectedRequest, cmp.AllowUnexported(protocol.ID{})); r != "" {
+	if r := cmp.Diff(actualRequest, expectedRequest, cmp.AllowUnexported(protocol.ID{}), cmpopts.IgnoreFields(vmess.MemoryAccount{}, "Ctx", "Cancel")); r != "" {
 		t.Error(r)
 	}
 
@@ -147,7 +148,7 @@ func TestMuxRequest(t *testing.T) {
 	actualRequest, err := server.DecodeRequestHeader(buffer, false)
 	common.Must(err)
 
-	if r := cmp.Diff(actualRequest, expectedRequest, cmp.AllowUnexported(protocol.ID{})); r != "" {
+	if r := cmp.Diff(actualRequest, expectedRequest, cmp.AllowUnexported(protocol.ID{}), cmpopts.IgnoreFields(vmess.MemoryAccount{}, "Ctx", "Cancel")); r != "" {
 		t.Error(r)
 	}
 }

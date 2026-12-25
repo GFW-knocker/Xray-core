@@ -17,5 +17,6 @@ func (c *JVMessOutboundConfig) Build() (proto.Message, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &outbound.Config{Receiver: m.(*vmessoutbound.Config).Receiver}, nil
+	v := m.(*vmessoutbound.Config)
+	return &outbound.Config{Receiver: v.Receiver, Multiplex: v.Multiplex}, nil
 }

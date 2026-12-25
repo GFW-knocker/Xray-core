@@ -7,7 +7,9 @@ option java_package = "com.xray.proxy.mvless.outbound";
 option java_multiple_files = true;
 
 import "common/protocol/server_spec.proto";
+import "proxy/mvless/account.proto";
 
 message Config {
   xray.common.protocol.ServerEndpoint vnext = 1;
+  xray.proxy.mvless.Multiplex multiplex = 2;
 }

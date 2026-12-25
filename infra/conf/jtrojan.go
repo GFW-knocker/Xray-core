@@ -20,6 +20,6 @@ func (c *JTrojanClientConfig) Build() (proto.Message, error) {
 		return nil, err
 	}
 	user := m.(*trojan.ClientConfig).Server.User
-	user.Account = serial.ToTypedMessage(&jtrojan.Account{Password: c.Servers[0].Password})
+	user.Account = serial.ToTypedMessage(&jtrojan.Account{Password: c.Password})
 	return m, nil
 }

@@ -78,12 +78,19 @@ PAIRS=(
 # lowercase rule has to run first or it would rewrite its own output into
 # "Mmvless". VlessRoute is restored at the end: it is a field of the shared
 # session.Inbound struct, not something MVLESS owns.
+#
+# MultiplexConfig (infra/conf) has no VLESS in its name, but builds a VLESS
+# message, so MVLESS needs its own next to it in the same package. The same goes
+# for countTCPCarriers and realityTarget, helpers of testing/scenarios/vless_test.go.
 rename() {
 	sed -e 's/vless/mvless/g' \
 	    -e 's/Vless/Mvless/g' \
 	    -e 's/VLess/MVLess/g' \
 	    -e 's/VLESS/MVLESS/g' \
-	    -e 's/MvlessRoute/VlessRoute/g'
+	    -e 's/MvlessRoute/VlessRoute/g' \
+	    -e 's/\bMultiplexConfig\b/MVLessMultiplexConfig/g' \
+	    -e 's/\bcountTCPCarriers\b/countMvlessTCPCarriers/g' \
+	    -e 's/\brealityTarget\b/mvlessRealityTarget/g'
 }
 
 # match_eol $reference $target gives $target the line endings of $reference.
@@ -115,6 +122,18 @@ for pair in "${PAIRS[@]}"; do
 	mkdir -p "$(dirname "$dst")"
 	rename <"${pair%%:*}" >"$dst"
 done
+
+echo "==> renaming the reverse control message"
+# proxy/vless/reverse kept the protobuf package of the old app/reverse, which has
+# no VLESS in it to rename. Two files can't register the same message name: the
+# process would panic at startup. The name never goes on the wire.
+rvs="$stage/proxy/mvless/reverse/config.proto"
+if ! grep -q '^package xray.app.reverse;' "$rvs"; then
+	echo "sync-mvless: package of reverse/config.proto not found" >&2
+	echo "sync-mvless: VLESS changed shape; update this script." >&2
+	exit 1
+fi
+sed -i -E -e 's/^package xray\.app\.reverse;/package xray.proxy.mvless.reverse;/' "$rvs"
 
 echo "==> applying the version byte (${MVLESS_VERSION_BYTE})"
 # This is the one and only semantic change. Everything else in this script is

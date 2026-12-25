@@ -8,6 +8,7 @@ package outbound
 
 import (
 	protocol "github.com/GFW-knocker/Xray-core/common/protocol"
+	mvless "github.com/GFW-knocker/Xray-core/proxy/mvless"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -25,6 +26,7 @@ const (
 type Config struct {
 	state         protoimpl.MessageState   `protogen:"open.v1"`
 	Vnext         *protocol.ServerEndpoint `protobuf:"bytes,1,opt,name=vnext,proto3" json:"vnext,omitempty"`
+	Multiplex     *mvless.Multiplex        `protobuf:"bytes,2,opt,name=multiplex,proto3" json:"multiplex,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -66,13 +68,21 @@ func (x *Config) GetVnext() *protocol.ServerEndpoint {
 	return nil
 }
 
+func (x *Config) GetMultiplex() *mvless.Multiplex {
+	if x != nil {
+		return x.Multiplex
+	}
+	return nil
+}
+
 var File_proxy_mvless_outbound_config_proto protoreflect.FileDescriptor
 
 const file_proxy_mvless_outbound_config_proto_rawDesc = "" +
 	"\n" +
-	"\"proxy/mvless/outbound/config.proto\x12\x1axray.proxy.mvless.outbound\x1a!common/protocol/server_spec.proto\"D\n" +
+	"\"proxy/mvless/outbound/config.proto\x12\x1axray.proxy.mvless.outbound\x1a!common/protocol/server_spec.proto\x1a\x1aproxy/mvless/account.proto\"\x80\x01\n" +
 	"\x06Config\x12:\n" +
-	"\x05vnext\x18\x01 \x01(\v2$.xray.common.protocol.ServerEndpointR\x05vnextBw\n" +
+	"\x05vnext\x18\x01 \x01(\v2$.xray.common.protocol.ServerEndpointR\x05vnext\x12:\n" +
+	"\tmultiplex\x18\x02 \x01(\v2\x1c.xray.proxy.mvless.MultiplexR\tmultiplexBw\n" +
 	"\x1ecom.xray.proxy.mvless.outboundP\x01Z6github.com/GFW-knocker/Xray-core/proxy/mvless/outbound\xaa\x02\x1aXray.Proxy.Mvless.Outboundb\x06proto3"
 
 var (
@@ -91,14 +101,16 @@ var file_proxy_mvless_outbound_config_proto_msgTypes = make([]protoimpl.MessageI
 var file_proxy_mvless_outbound_config_proto_goTypes = []any{
 	(*Config)(nil),                  // 0: xray.proxy.mvless.outbound.Config
 	(*protocol.ServerEndpoint)(nil), // 1: xray.common.protocol.ServerEndpoint
+	(*mvless.Multiplex)(nil),        // 2: xray.proxy.mvless.Multiplex
 }
 var file_proxy_mvless_outbound_config_proto_depIdxs = []int32{
 	1, // 0: xray.proxy.mvless.outbound.Config.vnext:type_name -> xray.common.protocol.ServerEndpoint
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	2, // 1: xray.proxy.mvless.outbound.Config.multiplex:type_name -> xray.proxy.mvless.Multiplex
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_proxy_mvless_outbound_config_proto_init() }

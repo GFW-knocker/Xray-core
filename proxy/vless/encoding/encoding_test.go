@@ -11,6 +11,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/proxy/vless"
 	. "github.com/GFW-knocker/Xray-core/proxy/vless/encoding"
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 )
 
 func toAccount(a *vless.Account) protocol.Account {
@@ -48,7 +49,7 @@ func TestRequestSerialization(t *testing.T) {
 	_, actualRequest, actualAddons, _, err := DecodeRequestHeader(false, nil, &buffer, Validator)
 	common.Must(err)
 
-	if r := cmp.Diff(actualRequest, expectedRequest, cmp.AllowUnexported(protocol.ID{})); r != "" {
+	if r := cmp.Diff(actualRequest, expectedRequest, cmp.AllowUnexported(protocol.ID{}), cmpopts.IgnoreFields(vless.MemoryAccount{}, "Ctx", "Cancel")); r != "" {
 		t.Error(r)
 	}
 
@@ -120,7 +121,7 @@ func TestMuxRequest(t *testing.T) {
 	_, actualRequest, actualAddons, _, err := DecodeRequestHeader(false, nil, &buffer, Validator)
 	common.Must(err)
 
-	if r := cmp.Diff(actualRequest, expectedRequest, cmp.AllowUnexported(protocol.ID{})); r != "" {
+	if r := cmp.Diff(actualRequest, expectedRequest, cmp.AllowUnexported(protocol.ID{}), cmpopts.IgnoreFields(vless.MemoryAccount{}, "Ctx", "Cancel")); r != "" {
 		t.Error(r)
 	}
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/buf"
+	c "github.com/GFW-knocker/Xray-core/common/ctx"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/log"
 	"github.com/GFW-knocker/Xray-core/common/net"
@@ -19,6 +20,7 @@ import (
 	feature_inbound "github.com/GFW-knocker/Xray-core/features/inbound"
 	"github.com/GFW-knocker/Xray-core/features/policy"
 	"github.com/GFW-knocker/Xray-core/features/routing"
+	"github.com/GFW-knocker/Xray-core/proxy/vless/multiplex"
 	"github.com/GFW-knocker/Xray-core/proxy/vmess"
 	"github.com/GFW-knocker/Xray-core/proxy/vmess/encoding"
 	"github.com/GFW-knocker/Xray-core/transport"
@@ -234,11 +236,14 @@ func (h *Handler) Process(ctx context.Context, network net.Network, connection s
 	inbound.CanSpliceCopy = 3
 	inbound.User = request.User
 
+	var cancel context.CancelFunc
+	ctx, cancel = c.ContextWithParents(ctx, request.User.Account.(*vmess.MemoryAccount).Ctx)
+	defer cancel()
+
 	bodyReader, err := svrSession.DecodeRequestBody(request, reader)
 	if err != nil {
 		return errors.New("failed to start decoding").Base(err)
 	}
-
 	writer := buf.NewBufferedWriter(buf.NewWriter(connection))
 	response := &protocol.ResponseHeader{
 		Command: h.generateCommand(ctx, request),
@@ -249,12 +254,14 @@ func (h *Handler) Process(ctx context.Context, network net.Network, connection s
 		return errors.New("failed to start decoding response").Base(err)
 	}
 	writer.SetFlushNext()
+	link := &transport.Link{Reader: bodyReader, Writer: bodyWriter}
 
-	if err := dispatcher.DispatchLink(ctx, request.Destination(), &transport.Link{
-		Reader: bodyReader,
-		Writer: bodyWriter,
-	},
-	); err != nil {
+	if request.Command == protocol.RequestCommandMux {
+		worker := multiplex.NewServerWorker(ctx, dispatcher.DispatchLink, link)
+		<-worker.WaitClosed()
+		return worker.Err()
+	}
+	if err := dispatcher.DispatchLink(ctx, request.Destination(), link); err != nil {
 		return errors.New("failed to dispatch request").Base(err)
 	}
 	return nil

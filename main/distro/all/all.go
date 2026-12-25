@@ -24,7 +24,6 @@ import (
 	_ "github.com/GFW-knocker/Xray-core/app/log"
 	_ "github.com/GFW-knocker/Xray-core/app/metrics"
 	_ "github.com/GFW-knocker/Xray-core/app/policy"
-	_ "github.com/GFW-knocker/Xray-core/app/reverse"
 	_ "github.com/GFW-knocker/Xray-core/app/router"
 	_ "github.com/GFW-knocker/Xray-core/app/stats"
 

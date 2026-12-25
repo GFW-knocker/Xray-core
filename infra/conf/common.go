@@ -47,11 +47,17 @@ type Address struct {
 
 // MarshalJSON implements encoding/json.Marshaler.MarshalJSON
 func (v *Address) MarshalJSON() ([]byte, error) {
+	if v.Address == nil {
+		return json.Marshal(net.AnyIP.String())
+	}
 	return json.Marshal(v.Address.String())
 }
 
 // UnmarshalJSON implements encoding/json.Unmarshaler.UnmarshalJSON
 func (v *Address) UnmarshalJSON(data []byte) error {
+	if string(data) == "null" {
+		return nil // not set, rather than an empty domain
+	}
 	var rawStr string
 	if err := json.Unmarshal(data, &rawStr); err != nil {
 		return errors.New("invalid address: ", string(data)).Base(err)
@@ -67,6 +73,9 @@ func (v *Address) UnmarshalJSON(data []byte) error {
 func (v *Address) Build() *net.IPOrDomain {
 	if v == nil {
 		return nil
+	}
+	if v.Address == nil {
+		return net.NewIPOrDomain(net.AnyIP)
 	}
 	return net.NewIPOrDomain(v.Address)
 }
