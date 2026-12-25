@@ -29,8 +29,8 @@ import (
 	"github.com/GFW-knocker/Xray-core/proxy/mvless/outbound"
 	"github.com/GFW-knocker/Xray-core/testing/servers/tcp"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
+	transtcp "github.com/GFW-knocker/Xray-core/transport/internet/raw"
 	"github.com/GFW-knocker/Xray-core/transport/internet/reality"
-	transtcp "github.com/GFW-knocker/Xray-core/transport/internet/tcp"
 	"github.com/GFW-knocker/Xray-core/transport/internet/tls"
 	"golang.org/x/sync/errgroup"
 )
@@ -216,7 +216,7 @@ func TestMvlessTls(t *testing.T) {
 					PortList: &net.PortList{Range: []*net.PortRange{net.SinglePortRange(serverPort)}},
 					Listen:   net.NewIPOrDomain(net.LocalHostIP),
 					StreamSettings: &internet.StreamConfig{
-						ProtocolName: "tcp",
+						ProtocolName: "raw",
 						SecurityType: serial.GetMessageType(&tls.Config{}),
 						SecuritySettings: []*serial.TypedMessage{
 							serial.ToTypedMessage(&tls.Config{
@@ -281,10 +281,10 @@ func TestMvlessTls(t *testing.T) {
 				}),
 				SenderSettings: serial.ToTypedMessage(&proxyman.SenderConfig{
 					StreamSettings: &internet.StreamConfig{
-						ProtocolName: "tcp",
+						ProtocolName: "raw",
 						TransportSettings: []*internet.TransportConfig{
 							{
-								ProtocolName: "tcp",
+								ProtocolName: "raw",
 								Settings:     serial.ToTypedMessage(&transtcp.Config{}),
 							},
 						},
@@ -339,7 +339,7 @@ func TestMvlessXtlsVision(t *testing.T) {
 					PortList: &net.PortList{Range: []*net.PortRange{net.SinglePortRange(serverPort)}},
 					Listen:   net.NewIPOrDomain(net.LocalHostIP),
 					StreamSettings: &internet.StreamConfig{
-						ProtocolName: "tcp",
+						ProtocolName: "raw",
 						SecurityType: serial.GetMessageType(&tls.Config{}),
 						SecuritySettings: []*serial.TypedMessage{
 							serial.ToTypedMessage(&tls.Config{
@@ -406,10 +406,10 @@ func TestMvlessXtlsVision(t *testing.T) {
 				}),
 				SenderSettings: serial.ToTypedMessage(&proxyman.SenderConfig{
 					StreamSettings: &internet.StreamConfig{
-						ProtocolName: "tcp",
+						ProtocolName: "raw",
 						TransportSettings: []*internet.TransportConfig{
 							{
-								ProtocolName: "tcp",
+								ProtocolName: "raw",
 								Settings:     serial.ToTypedMessage(&transtcp.Config{}),
 							},
 						},
@@ -479,7 +479,7 @@ func TestMvlessXtlsVisionReality(t *testing.T) {
 					PortList: &net.PortList{Range: []*net.PortRange{net.SinglePortRange(serverPort)}},
 					Listen:   net.NewIPOrDomain(net.LocalHostIP),
 					StreamSettings: &internet.StreamConfig{
-						ProtocolName: "tcp",
+						ProtocolName: "raw",
 						SecurityType: serial.GetMessageType(&reality.Config{}),
 						SecuritySettings: []*serial.TypedMessage{
 							serial.ToTypedMessage(&reality.Config{
@@ -551,10 +551,10 @@ func TestMvlessXtlsVisionReality(t *testing.T) {
 				}),
 				SenderSettings: serial.ToTypedMessage(&proxyman.SenderConfig{
 					StreamSettings: &internet.StreamConfig{
-						ProtocolName: "tcp",
+						ProtocolName: "raw",
 						TransportSettings: []*internet.TransportConfig{
 							{
-								ProtocolName: "tcp",
+								ProtocolName: "raw",
 								Settings:     serial.ToTypedMessage(&transtcp.Config{}),
 							},
 						},
@@ -623,7 +623,7 @@ func TestMvlessRealityFingerprints(t *testing.T) {
 						PortList: &net.PortList{Range: []*net.PortRange{net.SinglePortRange(serverPort)}},
 						Listen:   net.NewIPOrDomain(net.LocalHostIP),
 						StreamSettings: &internet.StreamConfig{
-							ProtocolName: "tcp",
+							ProtocolName: "raw",
 							SecurityType: serial.GetMessageType(&reality.Config{}),
 							SecuritySettings: []*serial.TypedMessage{
 								serial.ToTypedMessage(&reality.Config{
@@ -693,10 +693,10 @@ func TestMvlessRealityFingerprints(t *testing.T) {
 					}),
 					SenderSettings: serial.ToTypedMessage(&proxyman.SenderConfig{
 						StreamSettings: &internet.StreamConfig{
-							ProtocolName: "tcp",
+							ProtocolName: "raw",
 							TransportSettings: []*internet.TransportConfig{
 								{
-									ProtocolName: "tcp",
+									ProtocolName: "raw",
 									Settings:     serial.ToTypedMessage(&transtcp.Config{}),
 								},
 							},

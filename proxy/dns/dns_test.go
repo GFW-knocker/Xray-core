@@ -18,6 +18,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/proxy/dokodemo"
 	"github.com/GFW-knocker/Xray-core/testing/servers/tcp"
 	"github.com/GFW-knocker/Xray-core/testing/servers/udp"
+	_ "github.com/GFW-knocker/Xray-core/transport/internet/raw"
 	"github.com/google/go-cmp/cmp"
 	"github.com/miekg/dns"
 )

@@ -389,7 +389,7 @@ func (c *OutboundDetourConfig) Build() (*configpb.OutboundHandlerConfig, error) 
 		errors.LogWarning(context.Background(), `"mux" is ignored for protocol "`, c.Protocol, `": only VLESS and VMess outbounds (and their variants) can multiplex. Ordinary connections are used instead.`)
 	}
 
-	if senderSettings.StreamSettings != nil && senderSettings.StreamSettings.ProtocolName == "splithttp" {
+	if senderSettings.StreamSettings != nil && senderSettings.StreamSettings.ProtocolName == "xhttp" {
 		if v, ok := ts.(*outbound.Config); ok && v.Multiplex != nil && v.Multiplex.MaxInnerConns != 0 {
 			errors.LogWarning(context.Background(), `ATTENTION: Using VLESS Multiplex over XHTTP XMUX`)
 		}

@@ -17,7 +17,6 @@ import (
 
 	xnet "github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
-	"github.com/GFW-knocker/Xray-core/transport/internet/finalmask"
 	"github.com/GFW-knocker/Xray-core/transport/internet/finalmask/fragment"
 	"golang.org/x/net/http2"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
@@ -330,11 +329,8 @@ func fragmentMaskSettings() *internet.MemoryStreamConfig {
 		DelaysMin:   []int64{0},
 		DelaysMax:   []int64{0},
 	}
-	dialTCP := func(ctx context.Context, dest xnet.Destination) (xnet.Conn, error) {
-		return internet.DialSystem(ctx, dest, nil)
-	}
 	return &internet.MemoryStreamConfig{
-		FinalMask: finalmask.NewFinalMask([]finalmask.TCPMask{config}, nil, dialTCP, nil, nil, nil),
+		FinalMask: internet.NewFinalMask([]internet.TCPMask{config}, nil, nil),
 	}
 }
 

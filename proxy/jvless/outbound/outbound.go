@@ -3,11 +3,10 @@ package outbound
 import (
 	"context"
 
-	"github.com/GFW-knocker/Xray-core/app/outbound"
-	"github.com/GFW-knocker/Xray-core/common/buf"
+	proxyman "github.com/GFW-knocker/Xray-core/app/proxyman/outbound"
+	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
-	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/proxy/vless"
 	"github.com/GFW-knocker/Xray-core/proxy/vless/encoding"
 	vlessoutbound "github.com/GFW-knocker/Xray-core/proxy/vless/outbound"
@@ -32,13 +31,10 @@ func New(ctx context.Context, config *Config) (*Handler, error) {
 			return nil, errors.New(`jvless doesn't support "flow", "encryption" or "reverse"`)
 		}
 	}
-	// Multiplex opens its connections itself, through the handler in ctx
-	// instead of the dialer given to Process, so that one has to swap too.
-	if full := session.FullHandlerFromContext(ctx); full != nil {
-		if dialer, ok := full.(internet.Dialer); ok {
-			ctx = session.ContextWithFullHandler(ctx, swapHandler{full, swapDialer{dialer}})
-		}
-	}
+	// vless dials through its handler's transport, for multiplex as well as for
+	// ordinary connections. This handler is ours alone, so swap it there.
+	parent := proxyman.FromContext(ctx)
+	parent.Transport = swapDialer{parent.Transport}
 	h, err := vlessoutbound.New(ctx, &vlessoutbound.Config{Vnext: vnext, Multiplex: config.Multiplex})
 	if err != nil {
 		return nil, err
@@ -51,17 +47,7 @@ type Handler struct {
 	*vlessoutbound.Handler
 }
 
-// Process hands vless a dialer whose conns swap the version byte.
-func (h *Handler) Process(ctx context.Context, link *buf.Link, dialer internet.Dialer) error {
-	return h.Handler.Process(ctx, link, swapDialer{dialer})
-}
-
-// swapHandler is the outbound's own handler, dialing through swapDialer.
-type swapHandler struct {
-	outbound.Handler
-	swapDialer
-}
-
+// swapDialer is the outbound's transport, with conns that swap the version byte.
 type swapDialer struct {
 	internet.Dialer
 }
@@ -72,6 +58,11 @@ func (d swapDialer) Dial(ctx context.Context, dest net.Destination) (stat.Connec
 		return nil, err
 	}
 	return &swapConn{Connection: conn}, nil
+}
+
+// Close closes the transport under it, which the handler only reaches through here.
+func (d swapDialer) Close() error {
+	return common.Close(d.Dialer)
 }
 
 // swapConn flips the first byte each way between 0 and 0x78. vless still checks

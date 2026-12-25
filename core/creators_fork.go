@@ -18,13 +18,13 @@ import (
 // masque is the fork's own outbound. Upstream's masque, a client, a server and
 // a transport under the same name, is not part of this fork.
 func init() {
-	ProxyInbounds[serial.GetMessageType((*mvlessinbound.Config)(nil))] = inboundCreator(mvlessinbound.NewFromConfig)
+	ProxyInbounds[serial.GetMessageType((*mvlessinbound.Config)(nil))] = inboundCreator(mvlessinbound.New)
 
 	ProxyOutbounds[serial.GetMessageType((*mvlessoutbound.Config)(nil))] = outboundCreator(mvlessoutbound.New)
 	ProxyOutbounds[serial.GetMessageType((*jvlessoutbound.Config)(nil))] = outboundCreator(jvlessoutbound.New)
 	ProxyOutbounds[serial.GetMessageType((*jvmessoutbound.Config)(nil))] = outboundCreator(jvmessoutbound.New)
 	ProxyOutbounds[serial.GetMessageType((*masque.Config)(nil))] = outboundCreator(masque.NewClient)
 
-	Transports["quic"] = internet.Transport{NewConfig: func() interface{} { return new(quic.Config) }, Dial: quic.Dial, Listen: quic.Listen}
-	Transports["dnstt"] = internet.Transport{NewConfig: func() interface{} { return new(dnstt.Config) }, Dial: dnstt.Dial}
+	Transports["quic"] = internet.Transport{NewConfig: func() interface{} { return new(quic.Config) }, NewDialer: quic.NewDialer, Listen: quic.Listen}
+	Transports["dnstt"] = internet.Transport{NewConfig: func() interface{} { return new(dnstt.Config) }, NewDialer: internet.DialerFromFunc(dnstt.Dial)}
 }

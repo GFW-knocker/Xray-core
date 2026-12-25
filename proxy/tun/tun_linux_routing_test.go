@@ -15,7 +15,6 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/serial"
 	"github.com/GFW-knocker/Xray-core/core"
-	"github.com/GFW-knocker/Xray-core/proxy"
 	proxydns "github.com/GFW-knocker/Xray-core/proxy/dns"
 	"github.com/GFW-knocker/Xray-core/proxy/freedom"
 	"github.com/GFW-knocker/Xray-core/proxy/tun"
@@ -79,9 +78,7 @@ func newRouteTestContext(t *testing.T, withDNSApp bool, nameServers []*appdns.Na
 	}
 	t.Cleanup(func() { _ = instance.Close() })
 
-	return proxy.ContextWithDependencies(context.Background(), proxy.Dependencies{
-		DNS: instance.DNS(), Router: instance.Router(), Outbound: instance.OutboundManager(),
-	})
+	return instance.Ctx
 }
 
 func udpNameServer(ip []byte) []*appdns.NameServer {

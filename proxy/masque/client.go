@@ -12,6 +12,7 @@ import (
 
 	"github.com/GFW-knocker/Xray-core/app/dns/types"
 	"github.com/GFW-knocker/Xray-core/app/policy"
+	proxyman "github.com/GFW-knocker/Xray-core/app/proxyman/outbound"
 	"github.com/GFW-knocker/Xray-core/app/stats"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/buf"
@@ -21,7 +22,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/common/signal"
 	"github.com/GFW-knocker/Xray-core/common/task"
-	"github.com/GFW-knocker/Xray-core/proxy"
+	"github.com/GFW-knocker/Xray-core/core/runtime"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 )
 
@@ -82,24 +83,17 @@ type resolved struct {
 }
 
 func NewClient(ctx context.Context, conf *Config) (*Handler, error) {
-	deps := proxy.DependenciesFromContext(ctx)
-	p := deps.Policy
-	d := deps.DNS
-
-	// An outbound is always dispatched with stream settings, but asserting
-	// blindly turns a missing one into a panic that takes the process down. An
-	// empty one stands in so nothing downstream has to keep checking.
-	streamSettings, _ := session.StreamSettingsFromContext(ctx).(*internet.MemoryStreamConfig)
-	if streamSettings == nil {
-		streamSettings = &internet.MemoryStreamConfig{}
-	}
+	parent := proxyman.FromContext(ctx)
+	instance := runtime.MustFromContext(ctx)
 
 	h := &Handler{
-		conf:           conf,
-		policyManager:  p,
-		dns:            d,
-		streamSettings: streamSettings,
-		cache:          make(map[string]resolved),
+		conf:            conf,
+		policyManager:   instance.Policy,
+		dns:             instance.DNS,
+		streamSettings:  parent.StreamSettings,
+		uplinkCounter:   parent.UplinkCounter,
+		downlinkCounter: parent.DownlinkCounter,
+		cache:           make(map[string]resolved),
 	}
 
 	var err error
@@ -118,20 +112,6 @@ func NewClient(ctx context.Context, conf *Config) (*Handler, error) {
 	h.mtu = int(conf.Mtu)
 	h.packetSizeSetting = int(conf.InitialPacketSize)
 	h.applyChainedBudget(conf)
-
-	tag := session.FullHandlerFromContext(ctx).Tag()
-	if len(tag) > 0 && p.ForSystem().Stats.OutboundUplink {
-		statsManager := deps.Stats
-		if c, _ := statsManager.GetOrRegisterCounter("outbound>>>" + tag + ">>>traffic>>>uplink"); c != nil {
-			h.uplinkCounter = c
-		}
-	}
-	if len(tag) > 0 && p.ForSystem().Stats.OutboundDownlink {
-		statsManager := deps.Stats
-		if c, _ := statsManager.GetOrRegisterCounter("outbound>>>" + tag + ">>>traffic>>>downlink"); c != nil {
-			h.downlinkCounter = c
-		}
-	}
 
 	return h, nil
 }
@@ -301,16 +281,18 @@ func (h *Handler) Close() error {
 // resolveRemote turns a name into an address. With resolvers configured the
 // lookup goes through the tunnel, which is the point of "remoteDNS"; without
 // them it falls back to Xray's own DNS, which resolves outside the tunnel.
-func (h *Handler) resolveRemote(host string) (net.IP, error) {
+func (h *Handler) resolveRemote(ctx context.Context, host string) (net.IP, error) {
 	lookup := func(host string) ([]net.IP, uint32, error) {
-		return h.dns.LookupIP(host, dns.IPOption{IPv4Enable: true, IPv6Enable: true})
+		return h.dns.LookupIP(ctx, host, dns.IPOption{IPv4Enable: true, IPv6Enable: true})
 	}
 	if len(h.dnsServers) > 0 {
 		h.mu.Lock()
 		t := h.tunnel
 		h.mu.Unlock()
 		if t != nil {
-			lookup = t.tnet.LookupHost
+			lookup = func(host string) ([]net.IP, uint32, error) {
+				return t.tnet.LookupContextHost(ctx, host)
+			}
 		}
 	}
 	return h.resolveDomain(host, h.conf.DomainStrategy, lookup)
@@ -380,7 +362,7 @@ func (h *Handler) resolveDomain(host string, strategy Config_DomainStrategy, loo
 }
 
 // Process implements proxy.Outbound.Process.
-func (h *Handler) Process(ctx context.Context, link *buf.Link, dialer internet.Dialer) error {
+func (h *Handler) Process(ctx context.Context, link *buf.Link) error {
 	outbounds := session.OutboundsFromContext(ctx)
 	ob := outbounds[len(outbounds)-1]
 	if !ob.Target.IsValid() {
@@ -388,7 +370,6 @@ func (h *Handler) Process(ctx context.Context, link *buf.Link, dialer internet.D
 	}
 	ob.Name = "masque"
 	ob.CanSpliceCopy = 3
-	dialer.SetOutboundGateway(ctx, ob)
 
 	tunnel, err := h.session(ctx)
 	if err != nil {
@@ -397,7 +378,7 @@ func (h *Handler) Process(ctx context.Context, link *buf.Link, dialer internet.D
 
 	var addr netip.Addr
 	if ob.Target.Address.Family().IsDomain() {
-		ip, err := h.resolveRemote(ob.Target.Address.String())
+		ip, err := h.resolveRemote(ctx, ob.Target.Address.String())
 		if err != nil {
 			return errors.New("masque: failed to resolve ", ob.Target.Address).Base(err)
 		}
@@ -412,23 +393,9 @@ func (h *Handler) Process(ctx context.Context, link *buf.Link, dialer internet.D
 		return errors.New("masque: invalid target ", ob.Target)
 	}
 
-	var newCtx context.Context
-	var newCancel context.CancelFunc
-	if session.TimeoutOnlyFromContext(ctx) {
-		newCtx, newCancel = context.WithCancel(context.Background())
-	}
-
 	sessionPolicy := h.policyManager.ForLevel(0)
 	ctx, cancel := context.WithCancel(ctx)
-	timer := signal.CancelAfterInactivity(ctx, func() {
-		cancel()
-		if newCancel != nil {
-			newCancel()
-		}
-	}, sessionPolicy.Timeouts.ConnectionIdle)
-	if newCtx != nil {
-		ctx = newCtx
-	}
+	timer := signal.CancelAfterInactivity(ctx, cancel, sessionPolicy.Timeouts.ConnectionIdle)
 
 	var reader buf.Reader
 	var writer buf.Writer
@@ -459,8 +426,10 @@ func (h *Handler) Process(ctx context.Context, link *buf.Link, dialer internet.D
 		defer conn.Close()
 		packets := &udpConn{
 			PacketConn: conn.(*net.PacketConnWrapper).PacketConn,
-			resolve:    h.resolveRemote,
-			dest:       gonet.UDPAddrFromAddrPort(addrPort),
+			resolve: func(host string) (net.IP, error) {
+				return h.resolveRemote(ctx, host)
+			},
+			dest: gonet.UDPAddrFromAddrPort(addrPort),
 		}
 		reader = packets
 		writer = packets

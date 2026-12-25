@@ -52,7 +52,7 @@ func testQuicOverLanes(t *testing.T, salamanderPassword string) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	conn, err := quic.Dial(ctx, net.TCPDestination(net.LocalHostIP, port), tcplaneStreamSettings(t, salamanderPassword))
+	conn, err := dialQUIC(t, ctx, net.TCPDestination(net.LocalHostIP, port), tcplaneStreamSettings(t, salamanderPassword))
 	common.Must(err)
 	defer conn.Close()
 

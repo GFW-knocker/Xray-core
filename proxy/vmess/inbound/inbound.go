@@ -18,7 +18,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/protocol"
 	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/common/uuid"
-	"github.com/GFW-knocker/Xray-core/proxy"
+	"github.com/GFW-knocker/Xray-core/core/runtime"
 	"github.com/GFW-knocker/Xray-core/proxy/vless/multiplex"
 	"github.com/GFW-knocker/Xray-core/proxy/vmess"
 	"github.com/GFW-knocker/Xray-core/proxy/vmess/encoding"
@@ -109,10 +109,10 @@ type Handler struct {
 
 // New creates a new VMess inbound handler.
 func New(ctx context.Context, config *Config) (*Handler, error) {
-	deps := proxy.DependenciesFromContext(ctx)
+	instance := runtime.MustFromContext(ctx)
 	handler := &Handler{
-		policyManager:  deps.Policy,
-		clients:        vmess.NewTimedUserValidator(),
+		policyManager:  instance.Policy,
+		clients:        vmess.NewTimedUserValidator(ctx),
 		usersByEmail:   newUserByEmail(config.GetDefaultValue()),
 		sessionHistory: encoding.NewSessionHistory(),
 	}

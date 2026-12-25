@@ -21,11 +21,10 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/common/signal"
 	"github.com/GFW-knocker/Xray-core/common/task"
-	"github.com/GFW-knocker/Xray-core/proxy"
+	"github.com/GFW-knocker/Xray-core/core/runtime"
 	"github.com/GFW-knocker/Xray-core/transport/internet/reality"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 	"github.com/GFW-knocker/Xray-core/transport/internet/tls"
-	"github.com/GFW-knocker/Xray-core/transport/internet/udp"
 )
 
 // Server is an inbound connection handler that handles messages in trojan protocol.
@@ -37,7 +36,8 @@ type Server struct {
 
 // NewServer creates a new trojan inbound handler.
 func NewServer(ctx context.Context, config *ServerConfig) (*Server, error) {
-	validator := new(Validator)
+	instance := runtime.MustFromContext(ctx)
+	validator := NewValidator(ctx)
 	for _, user := range config.Users {
 		u, err := user.ToMemoryUser()
 		if err != nil {
@@ -49,9 +49,8 @@ func NewServer(ctx context.Context, config *ServerConfig) (*Server, error) {
 		}
 	}
 
-	deps := proxy.DependenciesFromContext(ctx)
 	server := &Server{
-		policyManager: deps.Policy,
+		policyManager: instance.Policy,
 		validator:     validator,
 	}
 
@@ -246,7 +245,7 @@ func (s *Server) handleUDPPayload(ctx context.Context, sessionPolicy policy.Sess
 	defer cancel()
 	timer := signal.CancelAfterInactivity(ctx, cancel, sessionPolicy.Timeouts.ConnectionIdle)
 	defer timer.SetTimeout(0)
-	udpServer := udp.NewDispatcher(dispatcher, func(ctx context.Context, packet *udp_proto.Packet) {
+	udpServer := routing.NewUDPDispatcher(dispatcher, func(ctx context.Context, packet *udp_proto.Packet) {
 		udpPayload := packet.Payload
 		if udpPayload.UDP == nil {
 			udpPayload.UDP = &packet.Source
@@ -259,7 +258,7 @@ func (s *Server) handleUDPPayload(ctx context.Context, sessionPolicy policy.Sess
 			timer.Update()
 		}
 	})
-	defer udpServer.RemoveRay()
+	defer udpServer.Close()
 
 	inbound := session.InboundFromContext(ctx)
 	user := inbound.User

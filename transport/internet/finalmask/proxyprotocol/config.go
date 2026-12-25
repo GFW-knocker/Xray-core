@@ -1,13 +1,15 @@
 package proxyprotocol
 
 import (
+	"context"
+
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
-	"github.com/GFW-knocker/Xray-core/transport/internet/finalmask"
+	"github.com/GFW-knocker/Xray-core/transport/internet"
 	"github.com/pires/go-proxyproto"
 )
 
-func (c *Config) WrapConnClient(conn net.Conn, dest *net.Destination, dialer *finalmask.Dialer) (net.Conn, error) {
+func (c *Config) WrapConnClient(_ context.Context, conn net.Conn, dest *net.Destination, dialer *internet.MaskDialer) (net.Conn, error) {
 	version := c.Version
 	if version == 0 {
 		version = 2
@@ -26,6 +28,6 @@ func (c *Config) WrapConnClient(conn net.Conn, dest *net.Destination, dialer *fi
 	return conn, nil
 }
 
-func (c *Config) WrapConnServer(conn net.Conn) (net.Conn, error) {
+func (c *Config) WrapConnServer(_ context.Context, conn net.Conn) (net.Conn, error) {
 	return proxyproto.NewConn(conn, proxyproto.WithPolicy(proxyproto.REQUIRE)), nil
 }

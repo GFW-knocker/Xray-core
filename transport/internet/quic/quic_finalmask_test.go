@@ -36,15 +36,15 @@ func quicStreamSettings(t *testing.T, password string) *internet.MemoryStreamCon
 	}
 	mss, err := internet.ToMemoryStreamConfig(sc)
 	common.Must(err)
-	if (mss.FinalMask != nil) != (password != "") {
-		t.Fatalf("FinalMask set = %v, want %v", mss.FinalMask != nil, password != "")
+	if mss.FinalMask.HasMasks() != (password != "") {
+		t.Fatalf("FinalMask set = %v, want %v", mss.FinalMask.HasMasks(), password != "")
 	}
 	return mss
 }
 
 func listenEcho(t *testing.T, port net.Port, settings *internet.MemoryStreamConfig) internet.Listener {
 	t.Helper()
-	listener, err := quic.Listen(context.Background(), net.LocalHostIP, port, settings, func(conn stat.Connection) {
+	listener, err := quic.Listen(context.Background(), net.LocalHostIP, port, settings, func(_ context.Context, conn stat.Connection) {
 		go func() {
 			defer conn.Close()
 			b := buf.New()
@@ -67,7 +67,7 @@ func TestQuicConnectionWithFinalMask(t *testing.T) {
 	listener := listenEcho(t, port, quicStreamSettings(t, "mask-password"))
 	defer listener.Close()
 
-	conn, err := quic.Dial(context.Background(), net.TCPDestination(net.LocalHostIP, port), quicStreamSettings(t, "mask-password"))
+	conn, err := dialQUIC(t, context.Background(), net.TCPDestination(net.LocalHostIP, port), quicStreamSettings(t, "mask-password"))
 	common.Must(err)
 	defer conn.Close()
 
@@ -103,7 +103,7 @@ func TestQuicFinalMaskMismatchFails(t *testing.T) {
 
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
-			conn, err := quic.Dial(ctx, net.TCPDestination(net.LocalHostIP, port), quicStreamSettings(t, tc.client))
+			conn, err := dialQUIC(t, ctx, net.TCPDestination(net.LocalHostIP, port), quicStreamSettings(t, tc.client))
 			if err == nil {
 				conn.Close()
 				t.Fatal("connected although only one end applies the mask")

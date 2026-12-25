@@ -1,27 +1,31 @@
 package udphop
 
 import (
+	"context"
 	gonet "net"
 	"testing"
 	"time"
 
 	"github.com/GFW-knocker/Xray-core/common/net"
-	"github.com/GFW-knocker/Xray-core/transport/internet/finalmask"
+	"github.com/GFW-knocker/Xray-core/transport/internet"
 )
 
 // loopbackDialer opens a real UDP socket per dial, as the FinalMask dialer
 // would, aimed at server.
-func loopbackDialer(t *testing.T, server *gonet.UDPAddr) (*finalmask.Dialer, *int) {
+func loopbackDialer(t *testing.T, server *gonet.UDPAddr) (*internet.MaskDialer, *int) {
 	t.Helper()
 	dials := 0
-	return &finalmask.Dialer{
-		DialUDP: func(net.Destination) (net.Conn, error) {
+	return &internet.MaskDialer{
+		DialUDP: func(ctx context.Context, _ net.Destination) (net.PacketConn, net.Addr, error) {
+			if err := ctx.Err(); err != nil {
+				return nil, nil, err
+			}
 			c, err := gonet.ListenUDP("udp", &gonet.UDPAddr{IP: gonet.IPv4(127, 0, 0, 1)})
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			dials++
-			return &net.PacketConnWrapper{PacketConn: c, Dest: server}, nil
+			return c, server, nil
 		},
 	}, &dials
 }
@@ -31,7 +35,7 @@ func newPacketLocal(t *testing.T, server *gonet.UDPConn, n int64) (*udpHopConn, 
 	addr := server.LocalAddr().(*gonet.UDPAddr)
 	dialer, dials := loopbackDialer(t, addr)
 	dest := net.UDPDestination(net.IPAddress(addr.IP), net.Port(addr.Port))
-	pc, err := NewUDPHopConn(&Config{PacketLocal: true, PacketsMin: n, PacketsMax: n, IntervalMin: 30, IntervalMax: 30}, &dest, dialer)
+	pc, err := NewUDPHopConn(t.Context(), &Config{PacketLocal: true, PacketsMin: n, PacketsMax: n, IntervalMin: 30, IntervalMax: 30}, &dest, dialer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,9 +169,49 @@ func TestPacketLocalConfigChecks(t *testing.T) {
 		{PacketLocal: true, PacketsMin: 0, PacketsMax: 8, IntervalMin: 30, IntervalMax: 30},
 		{PacketLocal: true, PacketsMin: 9, PacketsMax: 8, IntervalMin: 30, IntervalMax: 30},
 	} {
-		if pc, err := NewUDPHopConn(c, &dest, dialer); err == nil {
+		if pc, err := NewUDPHopConn(t.Context(), c, &dest, dialer); err == nil {
 			pc.Close()
 			t.Errorf("%+v: accepted", c)
 		}
+	}
+}
+
+// The request that opened a shared connection ends long before the connection:
+// rotation has to go on, until the outbound that owns it is gone. What is
+// still sent then (a QUIC CONNECTION_CLOSE) leaves from the last port.
+func TestPacketLocalOutlivesItsRequest(t *testing.T) {
+	server := listenServer(t)
+	addr := server.LocalAddr().(*gonet.UDPAddr)
+	dialer, dials := loopbackDialer(t, addr)
+	owner, closeOwner := context.WithCancel(t.Context())
+	dialer.OwnerCtx = owner
+	request, endRequest := context.WithCancel(t.Context())
+	dest := net.UDPDestination(net.IPAddress(addr.IP), net.Port(addr.Port))
+	c, err := NewUDPHopConn(request, &Config{PacketLocal: true, PacketsMin: 2, PacketsMax: 2, IntervalMin: 30, IntervalMax: 30}, &dest, dialer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	send := func() int {
+		t.Helper()
+		if _, err := c.WriteTo([]byte{1}, nil); err != nil {
+			t.Fatal(err)
+		}
+		_, from := readFrom(t, server)
+		return from.Port
+	}
+
+	first := send()
+	endRequest()
+	send()
+	if last := send(); last == first || *dials != 2 {
+		t.Fatalf("no rotation after the request ended: port %d then %d, %d dials", first, last, *dials)
+	}
+	send()
+	closeOwner()
+	<-c.(*udpHopConn).ctx.Done()
+	last := send()
+	if again := send(); again != last || *dials != 2 {
+		t.Fatalf("rotated without an owner: port %d then %d, %d dials", last, again, *dials)
 	}
 }

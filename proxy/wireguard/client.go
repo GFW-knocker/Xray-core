@@ -5,15 +5,15 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/netip"
-	"reflect"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/GFW-knocker/Xray-core/app/dns/types"
+	dns "github.com/GFW-knocker/Xray-core/app/dns/types"
 	"github.com/GFW-knocker/Xray-core/app/policy"
+	proxyman "github.com/GFW-knocker/Xray-core/app/proxyman/outbound"
 	"github.com/GFW-knocker/Xray-core/app/stats"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/buf"
@@ -21,18 +21,18 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/log"
 	"github.com/GFW-knocker/Xray-core/common/net"
-	"github.com/GFW-knocker/Xray-core/common/net/cnc"
 	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/common/signal"
 	"github.com/GFW-knocker/Xray-core/common/task"
-	"github.com/GFW-knocker/Xray-core/proxy"
+	"github.com/GFW-knocker/Xray-core/core/runtime"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 	"github.com/GFW-knocker/wireguard/device"
 	"github.com/GFW-knocker/wireguard/tun"
 )
 
 type Handler struct {
-	p *policy.Instance
+	ctx context.Context
+	p   *policy.Instance
 
 	canup *atomic.Bool
 	tnet  *Net
@@ -43,37 +43,14 @@ type Handler struct {
 }
 
 func NewClient(ctx context.Context, conf *DeviceConfig) (*Handler, error) {
-	deps := proxy.DependenciesFromContext(ctx)
-	p := deps.Policy
-	d := deps.DNS
-
-	// A handler built without streamSettings (e.g. from a protobuf config with no
-	// SenderSettings) has none in its context, and asserting blindly would panic
-	// and take the process down. An empty one stands in: only SocketSettings and
-	// FinalMask are read from it, and both may be nil.
-	streamSettings, _ := session.StreamSettingsFromContext(ctx).(*internet.MemoryStreamConfig)
+	parent := proxyman.FromContext(ctx)
+	instance := runtime.MustFromContext(ctx)
+	streamSettings := parent.StreamSettings
 	if streamSettings == nil {
-		streamSettings = &internet.MemoryStreamConfig{}
+		return nil, errors.New("missing WireGuard transport settings")
 	}
-	tag := session.FullHandlerFromContext(ctx).Tag()
-	var uplinkCounter stats.Counter
-	var downlinkCounter stats.Counter
-	if len(tag) > 0 && p.ForSystem().Stats.OutboundUplink {
-		statsManager := deps.Stats
-		name := "outbound>>>" + tag + ">>>traffic>>>uplink"
-		c, _ := statsManager.GetOrRegisterCounter(name)
-		if c != nil {
-			uplinkCounter = c
-		}
-	}
-	if len(tag) > 0 && p.ForSystem().Stats.OutboundDownlink {
-		statsManager := deps.Stats
-		name := "outbound>>>" + tag + ">>>traffic>>>downlink"
-		c, _ := statsManager.GetOrRegisterCounter(name)
-		if c != nil {
-			downlinkCounter = c
-		}
-	}
+	uplinkCounter := parent.UplinkCounter
+	downlinkCounter := parent.DownlinkCounter
 
 	if len(conf.Peers) == 0 {
 		return nil, errors.New("empty peers")
@@ -237,7 +214,7 @@ func NewClient(ctx context.Context, conf *DeviceConfig) (*Handler, error) {
 	// device.NewDevice may use the bind right away (Up -> BindUpdate -> Open),
 	// so everything it reads must be set before creating the device.
 	bind := &bind{
-		ctx:      context.Background(),
+		ctx:      ctx,
 		reserved: conf.Reserved,
 		// ------ GFW-knocker --------------------
 		// read by the device (Get_extra_data) for its very first handshake
@@ -265,34 +242,17 @@ func NewClient(ctx context.Context, conf *DeviceConfig) (*Handler, error) {
 			})
 		},
 	}
-	bind.resolveFunc = MakeResolveLocal(d, streamSettings)
+	bind.resolveFunc = MakeResolveLocal(instance.DNS, streamSettings)
 	bind.listenFunc = func(ctx context.Context) (net.PacketConn, error) {
 		dest, err := net.ParseDestination("udp:" + conf.Peers[0].Endpoint)
 		if err != nil {
 			return nil, err
 		}
-		var pktConn net.PacketConn
-		if streamSettings.FinalMask != nil {
-			conn, err := streamSettings.FinalMask.DialUDP(ctx, dest)
-			if err != nil {
-				return nil, errors.New("failed to dial to dest").Base(err)
-			}
-			pktConn = conn.(*net.PacketConnWrapper).PacketConn
-		} else {
-			conn, err := internet.DialSystem(ctx, dest, streamSettings.SocketSettings)
-			if err != nil {
-				return nil, errors.New("failed to dial to dest").Base(err)
-			}
-			switch c := conn.(type) {
-			case *net.PacketConnWrapper:
-				pktConn = c.PacketConn
-			case *cnc.Connection:
-				pktConn = &internet.FakePacketConn{Conn: c}
-			default:
-				conn.Close()
-				return nil, errors.New("the system dialer returned a ", reflect.TypeOf(c), ", which cannot carry WireGuard")
-			}
+		rawConn, err := streamSettings.FinalMask.DialUDP(ctx, dest)
+		if err != nil {
+			return nil, errors.New("failed to dial to dest").Base(err)
 		}
+		pktConn, _ := internet.PacketConnFromConn(rawConn)
 		if uplinkCounter != nil || downlinkCounter != nil {
 			pktConn = &PacketCounterConnection{
 				PacketConn:   pktConn,
@@ -321,7 +281,8 @@ func NewClient(ctx context.Context, conf *DeviceConfig) (*Handler, error) {
 	}
 
 	return &Handler{
-		p: p,
+		ctx: ctx,
+		p:   instance.Policy,
 
 		canup: blockup.canup,
 		tnet:  tnet,
@@ -332,7 +293,7 @@ func NewClient(ctx context.Context, conf *DeviceConfig) (*Handler, error) {
 }
 
 // Process implements proxy.Outbound.Process.
-func (h *Handler) Process(ctx context.Context, link *buf.Link, dialer internet.Dialer) error {
+func (h *Handler) Process(ctx context.Context, link *buf.Link) error {
 	outbounds := session.OutboundsFromContext(ctx)
 	ob := outbounds[len(outbounds)-1]
 	if !ob.Target.IsValid() {
@@ -340,30 +301,14 @@ func (h *Handler) Process(ctx context.Context, link *buf.Link, dialer internet.D
 	}
 	ob.Name = "wireguard"
 	ob.CanSpliceCopy = 3
-	dialer.SetOutboundGateway(ctx, ob)
 
 	if err := h.up(ctx); err != nil {
 		return err
 	}
 
-	var newCtx context.Context
-	var newCancel context.CancelFunc
-	if session.TimeoutOnlyFromContext(ctx) {
-		newCtx, newCancel = context.WithCancel(context.Background())
-	}
-
 	sessionPolicy := h.p.ForLevel(0)
 	ctx, cancel := context.WithCancel(ctx)
-	timer := signal.CancelAfterInactivity(ctx, func() {
-		cancel()
-		if newCancel != nil {
-			newCancel()
-		}
-	}, sessionPolicy.Timeouts.ConnectionIdle)
-
-	if newCtx != nil {
-		ctx = newCtx
-	}
+	timer := signal.CancelAfterInactivity(ctx, cancel, sessionPolicy.Timeouts.ConnectionIdle)
 
 	var reader buf.Reader
 	var writer buf.Writer
@@ -437,7 +382,12 @@ func (h *Handler) up(ctx context.Context) error {
 	if h.dev == nil {
 		return errors.New("closed")
 	}
-	h.bind.SetCtx(ctx)
+	// Keep dial metadata from the triggering request without binding the shared device to its cancellation.
+	upCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancel()
+	defer context.AfterFunc(h.ctx, cancel)()
+	h.bind.SetCtx(upCtx)
+	defer h.bind.SetCtx(h.ctx)
 	if !h.canup.Load() {
 		h.canup.Store(true)
 	}

@@ -5,7 +5,6 @@ import (
 	gotls "crypto/tls"
 	"net/http"
 	"net/url"
-	"reflect"
 	"runtime"
 	"strconv"
 	"sync"
@@ -14,10 +13,7 @@ import (
 
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
-	"github.com/GFW-knocker/Xray-core/common/net/cnc"
-	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
-	"github.com/GFW-knocker/Xray-core/transport/internet/finalmask"
 	"github.com/GFW-knocker/Xray-core/transport/internet/hysteria/congestion"
 	"github.com/GFW-knocker/Xray-core/transport/internet/hysteria/congestion/bbr"
 	"github.com/GFW-knocker/Xray-core/transport/internet/quicdial"
@@ -28,15 +24,13 @@ import (
 )
 
 type client struct {
-	lock         chan struct{}
-	isRunning    func() bool
-	forced       bool
-	dest         net.Destination
-	config       *Config
-	tlsConfig    *gotls.Config
-	socketConfig *internet.SocketConfig
-	finalMask    *finalmask.FinalMask
-	quicParams   *internet.QuicParams
+	lock       chan struct{}
+	forced     bool
+	dest       net.Destination
+	config     *Config
+	tlsConfig  *gotls.Config
+	finalMask  internet.FinalMask
+	quicParams *internet.QuicParams
 
 	// quicVersion remembers which quicdial attempt last connected, so the
 	// v2->v1 fallback is not re-paid on every reconnect.
@@ -126,32 +120,11 @@ func (c *client) dial(ctx context.Context) error {
 	// 	quicConfig.KeepAlivePeriod = 10 * time.Second
 	// }
 
-	var pktConn net.PacketConn
-	var udpAddr net.Addr
-	if c.finalMask != nil {
-		conn, err := c.finalMask.DialUDP(ctx, c.dest)
-		if err != nil {
-			return errors.New("failed to dial to dest").Base(err)
-		}
-		pktConn = conn.(*net.PacketConnWrapper).PacketConn
-		udpAddr = conn.RemoteAddr()
-	} else {
-		conn, err := internet.DialSystem(ctx, c.dest, c.socketConfig)
-		if err != nil {
-			return errors.New("failed to dial to dest").Base(err)
-		}
-		switch c := conn.(type) {
-		case *net.PacketConnWrapper:
-			pktConn = c.PacketConn
-			udpAddr = c.RemoteAddr()
-		case *cnc.Connection:
-			pktConn = &internet.FakePacketConn{Conn: c}
-			udpAddr = &net.UDPAddr{IP: []byte{0, 0, 0, 0}}
-		default:
-			conn.Close()
-			return errors.New("hysteria: the system dialer returned a ", reflect.TypeOf(c), ", which cannot carry QUIC")
-		}
+	rawConn, err := c.finalMask.DialUDP(ctx, c.dest)
+	if err != nil {
+		return errors.New("failed to dial to dest").Base(err)
 	}
+	pktConn, udpAddr := internet.PacketConnFromConn(rawConn)
 
 	tr := &quic.Transport{Conn: pktConn, DisableGSO: quicParams.DisableGSO}
 
@@ -237,6 +210,7 @@ func (c *client) dial(ctx context.Context) error {
 	c.tr = tr
 	c.conn = conn
 	c.udpSM = &udpSessionManager{
+		ctx:  conn.Context(),
 		conn: conn,
 		m:    make(map[uint32]*InterConn),
 		next: 1,
@@ -305,43 +279,65 @@ func (c *client) clean(force bool) {
 	c.unlock()
 }
 
-type dialerConf struct {
-	net.Destination
-	*internet.MemoryStreamConfig
+type dialer struct {
+	ctx      context.Context
+	cancel   context.CancelFunc
+	settings *internet.MemoryStreamConfig
+
+	mu      sync.RWMutex
+	closed  bool
+	clients map[net.Destination]*client
 }
 
-type clientManager struct {
-	sync.RWMutex
-	m map[dialerConf]*client
+func NewDialer(ctx context.Context, streamSettings *internet.MemoryStreamConfig) (internet.Dialer, error) {
+	dialCtx, cancel := context.WithCancel(ctx)
+	d := &dialer{
+		ctx:      dialCtx,
+		cancel:   cancel,
+		settings: streamSettings,
+		clients:  make(map[net.Destination]*client),
+	}
+	go d.cleanLoop()
+	return d, nil
 }
 
-func (m *clientManager) clean() {
+func (d *dialer) cleanLoop() {
 	ticker := time.NewTicker(idleCleanupInterval)
-	for range ticker.C {
-		m.RLock()
-		entries := make(map[dialerConf]*client, len(m.m))
-		for k, c := range m.m {
-			entries[k] = c
-		}
-		m.RUnlock()
-		for k, c := range entries {
-			force := c.isRunning != nil && !c.isRunning()
-			c.clean(force)
-			if force {
-				m.Lock()
-				delete(m.m, k)
-				m.Unlock()
+	defer ticker.Stop()
+	for {
+		select {
+		case <-d.ctx.Done():
+			return
+		case <-ticker.C:
+			d.mu.RLock()
+			clients := make([]*client, 0, len(d.clients))
+			for _, c := range d.clients {
+				clients = append(clients, c)
+			}
+			d.mu.RUnlock()
+			for _, c := range clients {
+				c.clean(false)
 			}
 		}
 	}
 }
 
-var (
-	manager     *clientManager
-	initmanager sync.Once
-)
+func (d *dialer) Close() error {
+	d.cancel()
+	d.mu.Lock()
+	d.closed = true
+	clients := d.clients
+	d.clients = nil
+	d.mu.Unlock()
 
-func Dial(ctx context.Context, dest net.Destination, streamSettings *internet.MemoryStreamConfig) (stat.Connection, error) {
+	for _, c := range clients {
+		c.clean(true)
+	}
+	return nil
+}
+
+func (d *dialer) Dial(ctx context.Context, dest net.Destination) (stat.Connection, error) {
+	streamSettings := d.settings
 	tlsConfig := tls.ConfigFromStreamSettings(streamSettings)
 	if tlsConfig == nil {
 		return nil, errors.New("tls config is nil")
@@ -350,36 +346,41 @@ func Dial(ctx context.Context, dest net.Destination, streamSettings *internet.Me
 	datagram := DatagramFromContext(ctx)
 	dest.Network = net.Network_UDP
 
-	initmanager.Do(func() {
-		manager = &clientManager{
-			m: make(map[dialerConf]*client),
-		}
-		go manager.clean()
-	})
-
-	dialerConfKey := dialerConf{dest, streamSettings}
-
-	manager.RLock()
-	c := manager.m[dialerConfKey]
-	manager.RUnlock()
+	d.mu.RLock()
+	if err := d.ctx.Err(); err != nil {
+		d.mu.RUnlock()
+		return nil, err
+	}
+	if d.closed {
+		d.mu.RUnlock()
+		return nil, errors.New("hysteria dialer closed")
+	}
+	c := d.clients[dest]
+	d.mu.RUnlock()
 
 	if c == nil {
-		manager.Lock()
-		c = manager.m[dialerConfKey]
+		d.mu.Lock()
+		if err := d.ctx.Err(); err != nil {
+			d.mu.Unlock()
+			return nil, err
+		}
+		if d.closed {
+			d.mu.Unlock()
+			return nil, errors.New("hysteria dialer closed")
+		}
+		c = d.clients[dest]
 		if c == nil {
 			c = &client{
-				lock:         make(chan struct{}, 1),
-				isRunning:    session.RunningCheckFromContext(ctx),
-				dest:         dest,
-				config:       streamSettings.ProtocolSettings.(*Config),
-				tlsConfig:    tlsConfig.GetTLSConfig(tls.WithDestination(dest)),
-				socketConfig: streamSettings.SocketSettings,
-				finalMask:    streamSettings.FinalMask,
-				quicParams:   streamSettings.QuicParams,
+				lock:       make(chan struct{}, 1),
+				dest:       dest,
+				config:     streamSettings.ProtocolSettings.(*Config),
+				tlsConfig:  tlsConfig.GetTLSConfig(tls.WithDestination(dest)),
+				finalMask:  streamSettings.FinalMask,
+				quicParams: streamSettings.QuicParams,
 			}
-			manager.m[dialerConfKey] = c
+			d.clients[dest] = c
 		}
-		manager.Unlock()
+		d.mu.Unlock()
 	}
 
 	if datagram {

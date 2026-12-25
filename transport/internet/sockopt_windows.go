@@ -11,6 +11,8 @@ import (
 	"unsafe"
 
 	"github.com/GFW-knocker/Xray-core/common/errors"
+	xnet "github.com/GFW-knocker/Xray-core/common/net"
+	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 )
 
 const (
@@ -187,4 +189,17 @@ func setReuseAddr(fd uintptr) error {
 
 func setReusePort(fd uintptr) error {
 	return nil
+}
+
+func GetOriginalDestination(conn stat.Connection) (xnet.Destination, error) {
+	return xnet.Destination{}, nil
+}
+
+func RetrieveOriginalDest(oob []byte) xnet.Destination {
+	return xnet.Destination{}
+}
+
+func ReadUDPMsg(conn *xnet.UDPConn, payload []byte, oob []byte) (int, int, int, *xnet.UDPAddr, error) {
+	nBytes, addr, err := conn.ReadFromUDP(payload)
+	return nBytes, 0, 0, addr, err
 }

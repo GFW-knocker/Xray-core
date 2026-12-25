@@ -40,7 +40,7 @@ func TestXH3CongestionSettings(t *testing.T) {
 			listenPort := udp.PickPort()
 			ct, ctHash := cert.MustGenerate(nil, cert.CommonName("localhost"))
 			streamSettings := &internet.MemoryStreamConfig{
-				ProtocolName:     "splithttp",
+				ProtocolName:     "xhttp",
 				ProtocolSettings: &Config{Path: "shs"},
 				SecurityType:     "tls",
 				SecuritySettings: &tls.Config{
@@ -51,7 +51,7 @@ func TestXH3CongestionSettings(t *testing.T) {
 				QuicParams: params,
 			}
 
-			listen, err := ListenXH(context.Background(), net.LocalHostIP, listenPort, streamSettings, func(conn stat.Connection) {
+			listen, err := ListenXH(context.Background(), net.LocalHostIP, listenPort, streamSettings, func(_ context.Context, conn stat.Connection) {
 				go func() {
 					defer conn.Close()
 					b := buf.New()
@@ -70,7 +70,10 @@ func TestXH3CongestionSettings(t *testing.T) {
 
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			conn, err := Dial(ctx, net.UDPDestination(net.DomainAddress("localhost"), listenPort), streamSettings)
+			d, err := NewDialer(t.Context(), streamSettings)
+			common.Must(err)
+			defer common.Close(d)
+			conn, err := d.Dial(ctx, net.UDPDestination(net.DomainAddress("localhost"), listenPort))
 			common.Must(err)
 			defer conn.Close()
 

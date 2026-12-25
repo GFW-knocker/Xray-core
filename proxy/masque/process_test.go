@@ -17,19 +17,8 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/pipe"
 	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
-	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 )
-
-// stubDialer stands in for the system dialer. Process only uses it to record
-// the outbound gateway; the tunnel does its own dialling.
-type stubDialer struct{}
-
-func (stubDialer) Dial(context.Context, xnet.Destination) (stat.Connection, error) {
-	return nil, io.ErrUnexpectedEOF
-}
-func (stubDialer) DestIpAddress() xnet.IP                                { return nil }
-func (stubDialer) SetOutboundGateway(context.Context, *session.Outbound) {}
 
 // echoOnEdge answers one connection on the edge's netstack, turning what it
 // reads into upper case so the reply cannot be confused with an echo of the
@@ -87,7 +76,6 @@ func TestProcessCarriesATCPConnection(t *testing.T) {
 		done <- handler.Process(
 			contextForTarget(ctx, xnet.TCPDestination(xnet.ParseAddress(edgeAddress), 90)),
 			&buf.Link{Reader: upReader, Writer: downWriter},
-			stubDialer{},
 		)
 	}()
 
@@ -169,7 +157,6 @@ func TestProcessRefusesAnUnsupportedNetwork(t *testing.T) {
 	err := handler.Process(
 		contextForTarget(ctx, target),
 		&buf.Link{Reader: upReader, Writer: downWriter},
-		stubDialer{},
 	)
 	if err == nil {
 		t.Fatal("Process accepted a network it cannot carry")

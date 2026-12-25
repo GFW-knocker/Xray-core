@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/GFW-knocker/Xray-core/app/policy"
+	proxyman "github.com/GFW-knocker/Xray-core/app/proxyman/inbound"
 	"github.com/GFW-knocker/Xray-core/app/routing"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/buf"
@@ -15,14 +16,16 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/protocol"
 	"github.com/GFW-knocker/Xray-core/common/session"
-	"github.com/GFW-knocker/Xray-core/proxy"
+	"github.com/GFW-knocker/Xray-core/core/runtime"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 	"github.com/GFW-knocker/Xray-core/transport/internet/tls"
 )
 
 func New(ctx context.Context, config *Config) (*DokodemoDoor, error) {
+	parent := proxyman.FromContext(ctx)
+	instance := runtime.MustFromContext(ctx)
 	d := new(DokodemoDoor)
-	return d, d.Init(config, proxy.DependenciesFromContext(ctx).Policy, session.SockoptFromContext(ctx))
+	return d, d.Init(config, instance.Policy, parent.StreamSettings.SocketSettings.GetMark())
 }
 
 type DokodemoDoor struct {
@@ -31,11 +34,11 @@ type DokodemoDoor struct {
 	rewriteAddress net.Address
 	rewritePort    net.Port
 	portMap        map[string]string
-	sockopt        *session.Sockopt
+	mark           int32
 }
 
 // Init initializes the DokodemoDoor instance with necessary parameters.
-func (d *DokodemoDoor) Init(config *Config, pm *policy.Instance, sockopt *session.Sockopt) error {
+func (d *DokodemoDoor) Init(config *Config, pm *policy.Instance, mark int32) error {
 	if len(config.AllowedNetworks) == 0 {
 		return errors.New("no network specified")
 	}
@@ -44,7 +47,7 @@ func (d *DokodemoDoor) Init(config *Config, pm *policy.Instance, sockopt *sessio
 	d.rewritePort = net.Port(config.RewritePort)
 	d.portMap = config.PortMap
 	d.policyManager = pm
-	d.sockopt = sockopt
+	d.mark = mark
 
 	return nil
 }
@@ -66,6 +69,7 @@ func (d *DokodemoDoor) policy() policy.Session {
 // Process implements proxy.Inbound.
 func (d *DokodemoDoor) Process(ctx context.Context, network net.Network, conn stat.Connection, dispatcher routing.Dispatcher) error {
 	errors.LogDebug(ctx, "processing connection from: ", conn.RemoteAddr())
+	inbound := session.InboundFromContext(ctx)
 	// forward to TCP if from UNIX
 	if network == net.Network_UNIX {
 		network = net.Network_TCP
@@ -78,15 +82,29 @@ func (d *DokodemoDoor) Process(ctx context.Context, network net.Network, conn st
 
 	if !d.config.FollowRedirect {
 		host, port, err := net.SplitHostPort(conn.LocalAddr().String())
-		if dest.Address == nil {
-			if err != nil {
-				dest.Address = net.DomainAddress("localhost")
-			} else {
-				if strings.Contains(host, ".") {
+		// UDP transports can report a synthetic local address. Prefer the
+		// configured IP family and port, keeping the bound port for port 0.
+		if network == net.Network_UDP {
+			if addr := inbound.Gateway.Address; dest.Address == nil && addr != nil {
+				switch addr.Family() {
+				case net.AddressFamilyIPv4:
 					dest.Address = net.LocalHostIP
-				} else {
+				case net.AddressFamilyIPv6:
 					dest.Address = net.LocalHostIPv6
 				}
+			}
+			if inbound.Gateway.Port != 0 {
+				port = inbound.Gateway.Port.String()
+			}
+		}
+		if dest.Address == nil {
+			switch {
+			case err != nil:
+				dest.Address = net.LocalHostDomain
+			case strings.Contains(host, "."):
+				dest.Address = net.LocalHostIP
+			default:
+				dest.Address = net.LocalHostIPv6
 			}
 		}
 		if dest.Port == 0 && port != "" {
@@ -129,7 +147,6 @@ func (d *DokodemoDoor) Process(ctx context.Context, network net.Network, conn st
 		return errors.New("unable to get destination")
 	}
 
-	inbound := session.InboundFromContext(ctx)
 	inbound.Name = "dokodemo-door"
 	inbound.CanSpliceCopy = 1
 	inbound.User = &protocol.MemoryUser{
@@ -171,10 +188,7 @@ func (d *DokodemoDoor) Process(ctx context.Context, network net.Network, conn st
 				IP:   dest.Address.IP(),
 				Port: int(dest.Port),
 			}
-			var mark int
-			if d.sockopt != nil {
-				mark = int(d.sockopt.Mark)
-			}
+			mark := int(d.mark)
 			pConn, err := FakeUDP(addr, mark)
 			if err != nil {
 				return err

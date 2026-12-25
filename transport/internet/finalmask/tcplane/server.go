@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/GFW-knocker/Xray-core/common/errors"
-	"github.com/GFW-knocker/Xray-core/transport/internet/finalmask"
+	"github.com/GFW-knocker/Xray-core/transport/internet"
 )
 
 const (
@@ -203,8 +203,8 @@ type serverConn struct {
 	closeCh   chan struct{}
 }
 
-func newServerConn(c *Config, addr net.Addr, lc *finalmask.ListenConfig) (*serverConn, error) {
-	if lc == nil || lc.Listen == nil {
+func newServerConn(ctx context.Context, c *Config, addr net.Addr, listen internet.ListenTCPFunc) (*serverConn, error) {
+	if listen == nil {
 		return nil, goerrors.New("tcplane: no listener")
 	}
 	var ip net.IP
@@ -233,7 +233,7 @@ func newServerConn(c *Config, addr net.Addr, lc *finalmask.ListenConfig) (*serve
 		closeCh:  make(chan struct{}),
 	}
 	for _, p := range ports {
-		l, err := lc.Listen(&net.TCPAddr{IP: ip, Port: int(p)})
+		l, err := listen(ctx, &net.TCPAddr{IP: ip, Port: int(p)})
 		if err != nil {
 			for _, l := range sc.listeners {
 				l.Close()

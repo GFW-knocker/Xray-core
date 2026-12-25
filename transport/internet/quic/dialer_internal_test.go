@@ -52,7 +52,7 @@ func clientSettings() *internet.MemoryStreamConfig {
 func startServer(t *testing.T, handle func(stat.Connection)) net.Port {
 	t.Helper()
 	port := udp.PickPort()
-	l, err := Listen(context.Background(), net.LocalHostIP, port, serverSettings(), func(conn stat.Connection) {
+	l, err := Listen(context.Background(), net.LocalHostIP, port, serverSettings(), func(_ context.Context, conn stat.Connection) {
 		go handle(conn)
 	})
 	if err != nil {
@@ -87,7 +87,18 @@ func startBlackhole(t *testing.T) net.Port {
 }
 
 func dial(ctx context.Context, port net.Port) (stat.Connection, error) {
-	return Dial(ctx, net.UDPDestination(net.LocalHostIP, port), clientSettings())
+	return client.Dial(ctx, net.UDPDestination(net.LocalHostIP, port))
+}
+
+// client is one outbound's dialer, shared by the tests of this package.
+var client = newClient()
+
+func newClient() *dialer {
+	d, err := NewDialer(context.Background(), clientSettings())
+	if err != nil {
+		panic(err)
+	}
+	return d.(*dialer)
 }
 
 func roundTrip(conn stat.Connection) error {
@@ -534,5 +545,46 @@ func TestHighTrafficIntegrity(t *testing.T) {
 			t.Fatalf("goroutines grew from %d to %d", goBefore, runtime.NumGoroutine())
 		}
 		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// Close ends what the outbound had open, unblocks a dial in flight, and
+// refuses new ones.
+func TestDialerClose(t *testing.T) {
+	live := startServer(t, echo)
+	dead := startBlackhole(t)
+	d := newClient()
+
+	conn, err := d.Dial(t.Context(), net.UDPDestination(net.LocalHostIP, live))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := roundTrip(conn); err != nil {
+		t.Fatal(err)
+	}
+	dialing := make(chan error, 1)
+	go func() {
+		_, err := d.Dial(context.Background(), net.UDPDestination(net.LocalHostIP, dead))
+		dialing <- err
+	}()
+	time.Sleep(200 * time.Millisecond)
+
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := conn.Read(make([]byte, 1)); err == nil {
+		t.Error("the stream outlived its dialer")
+	}
+	select {
+	case err := <-dialing:
+		if err == nil {
+			t.Error("a dial succeeded after Close")
+		}
+	case <-time.After(2 * time.Second):
+		t.Error("a dial in flight outlived the dialer")
+	}
+	if _, err := d.Dial(t.Context(), net.UDPDestination(net.LocalHostIP, live)); err == nil {
+		t.Error("dialed after Close")
 	}
 }

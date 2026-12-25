@@ -21,6 +21,7 @@ import (
 	http_proto "github.com/GFW-knocker/Xray-core/common/protocol/http"
 	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/common/task"
+	"github.com/GFW-knocker/Xray-core/core/runtime"
 	"github.com/GFW-knocker/Xray-core/proxy"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 )
@@ -33,10 +34,10 @@ type Server struct {
 
 // NewServer creates a new HTTP inbound handler.
 func NewServer(ctx context.Context, config *ServerConfig) (*Server, error) {
-	deps := proxy.DependenciesFromContext(ctx)
+	instance := runtime.MustFromContext(ctx)
 	s := &Server{
 		config:        config,
-		policyManager: deps.Policy,
+		policyManager: instance.Policy,
 	}
 
 	return s, nil

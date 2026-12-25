@@ -20,8 +20,8 @@ import (
 	"github.com/GFW-knocker/Xray-core/transport/internet/httpupgrade"
 	"github.com/GFW-knocker/Xray-core/transport/internet/hysteria"
 	"github.com/GFW-knocker/Xray-core/transport/internet/kcp"
+	"github.com/GFW-knocker/Xray-core/transport/internet/raw"
 	"github.com/GFW-knocker/Xray-core/transport/internet/splithttp"
-	"github.com/GFW-knocker/Xray-core/transport/internet/tcp"
 	"github.com/GFW-knocker/Xray-core/transport/internet/websocket"
 	"github.com/GFW-knocker/Xray-core/transport/internet/xdrive"
 	"google.golang.org/protobuf/proto"
@@ -236,7 +236,7 @@ type TCPConfig struct {
 
 // Build implements Buildable.
 func (c *TCPConfig) Build() (proto.Message, error) {
-	config := new(tcp.Config)
+	config := new(raw.Config)
 	if len(c.HeaderConfig) > 0 {
 		headerConfig, _, err := tcpHeaderLoader.Load(c.HeaderConfig)
 		if err != nil {

@@ -2,11 +2,9 @@
 package session // import "github.com/GFW-knocker/Xray-core/common/session"
 
 import (
-	"context"
 	"math/rand"
 
 	c "github.com/GFW-knocker/Xray-core/common/ctx"
-	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/geodata"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/protocol"
@@ -21,15 +19,6 @@ func NewID() c.ID {
 		if id != 0 {
 			return id
 		}
-	}
-}
-
-// ExportIDToError transfers session.ID into an error object, for logging purpose.
-// This can be used with error.WriteToLog().
-func ExportIDToError(ctx context.Context) errors.ExportOption {
-	id := c.IDFromContext(ctx)
-	return func(h *errors.ExportOptionHolder) {
-		h.SessionID = uint32(id)
 	}
 }
 
@@ -97,12 +86,6 @@ type Content struct {
 
 	// SkipDNSResolve is set from DNS module. the DOH remote server maybe a domain name, this prevents cycle resolving dead loop
 	SkipDNSResolve bool
-}
-
-// Sockopt is the settings for socket connection.
-type Sockopt struct {
-	// Mark of the socket connection.
-	Mark int32
 }
 
 // SetAttribute attaches additional string attributes to content.

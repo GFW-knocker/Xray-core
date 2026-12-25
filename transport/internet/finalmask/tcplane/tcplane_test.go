@@ -2,6 +2,7 @@ package tcplane
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	gonet "net"
 	"sync"
@@ -10,7 +11,7 @@ import (
 	"time"
 
 	"github.com/GFW-knocker/Xray-core/common/net"
-	"github.com/GFW-knocker/Xray-core/transport/internet/finalmask"
+	"github.com/GFW-knocker/Xray-core/transport/internet"
 )
 
 func testConfig() *Config {
@@ -27,10 +28,8 @@ func testConfig() *Config {
 // and returns it with its port and the set of client addresses it saw.
 func echoServer(t *testing.T, cfg *Config) (*serverConn, int, *sync.Map) {
 	t.Helper()
-	lc := &finalmask.ListenConfig{
-		Listen: func(a net.Addr) (net.Listener, error) { return gonet.Listen("tcp", a.String()) },
-	}
-	s, err := newServerConn(cfg, &gonet.UDPAddr{IP: gonet.IPv4(127, 0, 0, 1)}, lc)
+	listen := func(_ context.Context, a net.Addr) (net.Listener, error) { return gonet.Listen("tcp", a.String()) }
+	s, err := newServerConn(t.Context(), cfg, &gonet.UDPAddr{IP: gonet.IPv4(127, 0, 0, 1)}, listen)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,12 +52,12 @@ func echoServer(t *testing.T, cfg *Config) (*serverConn, int, *sync.Map) {
 func newClient(t *testing.T, cfg *Config, port int) (*clientConn, *atomic.Int32) {
 	t.Helper()
 	var dials atomic.Int32
-	d := func(dest net.Destination) (net.Conn, error) {
+	d := func(_ context.Context, dest net.Destination) (net.Conn, error) {
 		dials.Add(1)
 		return gonet.Dial("tcp", dest.NetAddr())
 	}
 	dest := net.UDPDestination(net.LocalHostIP, net.Port(port))
-	c, err := newClientConn(cfg, &dest, &finalmask.Dialer{DialTCP: d, DialTCPDetached: d})
+	c, err := newClientConn(t.Context(), cfg, &dest, &internet.MaskDialer{DialTCP: d})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,13 +236,13 @@ func TestPortRange(t *testing.T) {
 	_, _, _ = echoServer(t, cfg)
 	var used sync.Map
 	var dials atomic.Int32
-	d := func(dest net.Destination) (net.Conn, error) {
+	d := func(_ context.Context, dest net.Destination) (net.Conn, error) {
 		dials.Add(1)
 		used.Store(dest.Port, true)
 		return gonet.Dial("tcp", dest.NetAddr())
 	}
 	dest := net.UDPDestination(net.LocalHostIP, 1) // port comes from cfg.Ports
-	c, err := newClientConn(cfg, &dest, &finalmask.Dialer{DialTCPDetached: d})
+	c, err := newClientConn(t.Context(), cfg, &dest, &internet.MaskDialer{DialTCP: d})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,10 +340,8 @@ func TestDialFailuresBackOff(t *testing.T) {
 func TestServerPushRotatesDownLanes(t *testing.T) {
 	cfg := testConfig()
 	cfg.BytesMin, cfg.BytesMax = 4000, 4000
-	lc := &finalmask.ListenConfig{
-		Listen: func(a net.Addr) (net.Listener, error) { return gonet.Listen("tcp", a.String()) },
-	}
-	s, err := newServerConn(cfg, &gonet.UDPAddr{IP: gonet.IPv4(127, 0, 0, 1)}, lc)
+	listen := func(_ context.Context, a net.Addr) (net.Listener, error) { return gonet.Listen("tcp", a.String()) }
+	s, err := newServerConn(t.Context(), cfg, &gonet.UDPAddr{IP: gonet.IPv4(127, 0, 0, 1)}, listen)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -428,10 +425,8 @@ func TestFlushCoalescesWrites(t *testing.T) {
 func TestServerBurstWaitsForDownLanes(t *testing.T) {
 	cfg := testConfig()
 	cfg.BytesMin, cfg.BytesMax = 4000, 4000
-	lc := &finalmask.ListenConfig{
-		Listen: func(a net.Addr) (net.Listener, error) { return gonet.Listen("tcp", a.String()) },
-	}
-	s, err := newServerConn(cfg, &gonet.UDPAddr{IP: gonet.IPv4(127, 0, 0, 1)}, lc)
+	listen := func(_ context.Context, a net.Addr) (net.Listener, error) { return gonet.Listen("tcp", a.String()) }
+	s, err := newServerConn(t.Context(), cfg, &gonet.UDPAddr{IP: gonet.IPv4(127, 0, 0, 1)}, listen)
 	if err != nil {
 		t.Fatal(err)
 	}

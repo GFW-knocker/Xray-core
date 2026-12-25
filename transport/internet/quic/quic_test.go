@@ -33,7 +33,7 @@ func TestQuicConnection(t *testing.T) {
 				tls.ParseCertificate(ct),
 			},
 		},
-	}, func(conn stat.Connection) {
+	}, func(_ context.Context, conn stat.Connection) {
 		go func() {
 			defer conn.Close()
 
@@ -56,7 +56,7 @@ func TestQuicConnection(t *testing.T) {
 	time.Sleep(time.Second)
 
 	dctx := context.Background()
-	conn, err := quic.Dial(dctx, net.TCPDestination(net.LocalHostIP, port), &internet.MemoryStreamConfig{
+	conn, err := dialQUIC(t, dctx, net.TCPDestination(net.LocalHostIP, port), &internet.MemoryStreamConfig{
 		ProtocolName:     "quic",
 		ProtocolSettings: &quic.Config{},
 		SecurityType:     "tls",
@@ -96,7 +96,7 @@ func TestQuicConnectionWithoutTLS(t *testing.T) {
 	listener, err := quic.Listen(context.Background(), net.LocalHostIP, port, &internet.MemoryStreamConfig{
 		ProtocolName:     "quic",
 		ProtocolSettings: &quic.Config{},
-	}, func(conn stat.Connection) {
+	}, func(_ context.Context, conn stat.Connection) {
 		go func() {
 			defer conn.Close()
 
@@ -119,7 +119,7 @@ func TestQuicConnectionWithoutTLS(t *testing.T) {
 	time.Sleep(time.Second)
 
 	dctx := context.Background()
-	conn, err := quic.Dial(dctx, net.TCPDestination(net.LocalHostIP, port), &internet.MemoryStreamConfig{
+	conn, err := dialQUIC(t, dctx, net.TCPDestination(net.LocalHostIP, port), &internet.MemoryStreamConfig{
 		ProtocolName:     "quic",
 		ProtocolSettings: &quic.Config{},
 	})
@@ -160,7 +160,7 @@ func TestQuicConnectionAuthHeader(t *testing.T) {
 				Type: protocol.SecurityType_AES128_GCM,
 			},
 		},
-	}, func(conn stat.Connection) {
+	}, func(_ context.Context, conn stat.Connection) {
 		go func() {
 			defer conn.Close()
 
@@ -183,7 +183,7 @@ func TestQuicConnectionAuthHeader(t *testing.T) {
 	time.Sleep(time.Second)
 
 	dctx := context.Background()
-	conn, err := quic.Dial(dctx, net.TCPDestination(net.LocalHostIP, port), &internet.MemoryStreamConfig{
+	conn, err := dialQUIC(t, dctx, net.TCPDestination(net.LocalHostIP, port), &internet.MemoryStreamConfig{
 		ProtocolName: "quic",
 		ProtocolSettings: &quic.Config{
 			Header: serial.ToTypedMessage(&wireguard.WireguardConfig{}),
@@ -216,4 +216,15 @@ func TestQuicConnectionAuthHeader(t *testing.T) {
 	if r := cmp.Diff(b2.Bytes(), b1); r != "" {
 		t.Error(r)
 	}
+}
+
+// dialQUIC dials the way an outbound with these settings does.
+func dialQUIC(t *testing.T, ctx context.Context, dest net.Destination, settings *internet.MemoryStreamConfig) (stat.Connection, error) {
+	t.Helper()
+	d, err := quic.NewDialer(t.Context(), settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { common.Close(d) })
+	return d.Dial(ctx, dest)
 }

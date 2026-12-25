@@ -24,7 +24,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/transport/internet/headers/http"
 	"github.com/GFW-knocker/Xray-core/transport/internet/headers/wechat"
 	"github.com/GFW-knocker/Xray-core/transport/internet/quic"
-	tcptransport "github.com/GFW-knocker/Xray-core/transport/internet/tcp"
+	tcptransport "github.com/GFW-knocker/Xray-core/transport/internet/raw"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -48,7 +48,7 @@ func TestHTTPConnectionHeader(t *testing.T) {
 					StreamSettings: &internet.StreamConfig{
 						TransportSettings: []*internet.TransportConfig{
 							{
-								ProtocolName: "tcp",
+								ProtocolName: "raw",
 								Settings: serial.ToTypedMessage(&tcptransport.Config{
 									HeaderSettings: serial.ToTypedMessage(&http.Config{}),
 								}),
@@ -108,7 +108,7 @@ func TestHTTPConnectionHeader(t *testing.T) {
 					StreamSettings: &internet.StreamConfig{
 						TransportSettings: []*internet.TransportConfig{
 							{
-								ProtocolName: "tcp",
+								ProtocolName: "raw",
 								Settings: serial.ToTypedMessage(&tcptransport.Config{
 									HeaderSettings: serial.ToTypedMessage(&http.Config{}),
 								}),

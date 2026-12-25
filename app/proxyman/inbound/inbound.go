@@ -6,13 +6,14 @@ import (
 	"context"
 	"sync"
 
+	"github.com/GFW-knocker/Xray-core/app/policy"
 	"github.com/GFW-knocker/Xray-core/app/proxyman"
+	"github.com/GFW-knocker/Xray-core/app/routing"
+	"github.com/GFW-knocker/Xray-core/app/stats"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/serial"
-	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/core/configpb"
-	"github.com/GFW-knocker/Xray-core/proxy"
 )
 
 // Manager manages all inbound handlers.
@@ -31,16 +32,22 @@ func New(ctx context.Context, config *proxyman.InboundConfig) (*Manager, error) 
 	return m, nil
 }
 
-// AddHandler implements inbound.Manager.
+// AddHandler registers an inbound handler and starts it if the manager is already running.
 func (m *Manager) AddHandler(ctx context.Context, handler *AlwaysOnInboundHandler) error {
+	tag := handler.Tag
 	m.access.Lock()
+	if existing := m.taggedHandlers[tag]; existing != nil {
+		m.access.Unlock()
+		if existing != handler {
+			if err := handler.Close(); err != nil {
+				errors.LogWarningInner(ctx, err, "failed to close handler ", tag)
+			}
+		}
+		return errors.New("existing tag found: " + tag)
+	}
 	defer m.access.Unlock()
 
-	tag := handler.Tag()
 	if len(tag) > 0 {
-		if _, found := m.taggedHandlers[tag]; found {
-			return errors.New("existing tag found: " + tag)
-		}
 		m.taggedHandlers[tag] = handler
 	} else {
 		m.untaggedHandlers = append(m.untaggedHandlers, handler)
@@ -63,7 +70,7 @@ func (m *Manager) AddHandler(ctx context.Context, handler *AlwaysOnInboundHandle
 	return nil
 }
 
-// GetHandler implements inbound.Manager.
+// GetHandler returns the registered inbound handler with the given tag.
 func (m *Manager) GetHandler(ctx context.Context, tag string) (*AlwaysOnInboundHandler, error) {
 	m.access.RLock()
 	defer m.access.RUnlock()
@@ -75,7 +82,7 @@ func (m *Manager) GetHandler(ctx context.Context, tag string) (*AlwaysOnInboundH
 	return handler, nil
 }
 
-// RemoveHandler implements inbound.Manager.
+// RemoveHandler closes and unregisters the inbound handler with the given tag.
 func (m *Manager) RemoveHandler(ctx context.Context, tag string) error {
 	if tag == "" {
 		return common.ErrNoClue
@@ -95,7 +102,7 @@ func (m *Manager) RemoveHandler(ctx context.Context, tag string) error {
 	return common.ErrNoClue
 }
 
-// ListHandlers implements inbound.Manager.
+// ListHandlers returns all registered inbound handlers.
 func (m *Manager) ListHandlers(ctx context.Context) []*AlwaysOnInboundHandler {
 	m.access.RLock()
 	defer m.access.RUnlock()
@@ -158,7 +165,7 @@ func (m *Manager) Close() error {
 }
 
 // NewHandler creates a new *AlwaysOnInboundHandler based on the given config.
-func NewHandler(ctx context.Context, config *configpb.InboundHandlerConfig, deps proxy.Dependencies, create CreateProxy) (*AlwaysOnInboundHandler, error) {
+func NewHandler(ctx context.Context, config *configpb.InboundHandlerConfig, pm *policy.Instance, sm *stats.Instance, dispatcher routing.Dispatcher, create CreateProxy) (*AlwaysOnInboundHandler, error) {
 	rawReceiverSettings, err := config.ReceiverSettings.GetInstance()
 	if err != nil {
 		return nil, err
@@ -170,12 +177,5 @@ func NewHandler(ctx context.Context, config *configpb.InboundHandlerConfig, deps
 		return nil, errors.New("not a ReceiverConfig")
 	}
 
-	streamSettings := receiverSettings.StreamSettings
-	if streamSettings != nil && streamSettings.SocketSettings != nil {
-		ctx = session.ContextWithSockopt(ctx, &session.Sockopt{
-			Mark: streamSettings.SocketSettings.Mark,
-		})
-	}
-
-	return NewAlwaysOnInboundHandler(ctx, tag, receiverSettings, config.ProxySettings, deps, create)
+	return NewAlwaysOnInboundHandler(ctx, tag, receiverSettings, config.ProxySettings, pm, sm, dispatcher, create)
 }

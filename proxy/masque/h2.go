@@ -10,7 +10,6 @@ import (
 
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
-	"github.com/GFW-knocker/Xray-core/transport/internet"
 	xtls "github.com/GFW-knocker/Xray-core/transport/internet/tls"
 	"golang.org/x/net/http2"
 )
@@ -72,12 +71,7 @@ func (h *Handler) dialTLSConn(ctx context.Context) (net.Conn, error) {
 	}
 
 	// With tcpmasks the FinalMask dials and wraps the connection itself.
-	var conn net.Conn
-	if h.streamSettings.FinalMask != nil {
-		conn, err = h.streamSettings.FinalMask.DialTCP(ctx, h.endpoint)
-	} else {
-		conn, err = internet.DialSystem(ctx, h.endpoint, h.streamSettings.SocketSettings)
-	}
+	conn, err := h.streamSettings.FinalMask.DialTCP(ctx, h.endpoint)
 	if err != nil {
 		return nil, errors.New("masque: failed to reach ", h.endpoint).Base(err)
 	}

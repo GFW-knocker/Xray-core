@@ -13,21 +13,25 @@ import (
 	"time"
 
 	"github.com/GFW-knocker/Xray-core/app/policy"
+	"github.com/GFW-knocker/Xray-core/app/proxyman/inbound"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/protocol"
 	"github.com/GFW-knocker/Xray-core/common/serial"
 	"github.com/GFW-knocker/Xray-core/common/session"
-	"github.com/GFW-knocker/Xray-core/proxy"
+	"github.com/GFW-knocker/Xray-core/core/runtime"
 	. "github.com/GFW-knocker/Xray-core/proxy/shadowsocks_2022"
 	"github.com/google/go-cmp/cmp"
 )
 
-func newTestContext() context.Context {
-	ctx := proxy.ContextWithDependencies(context.Background(), proxy.Dependencies{Policy: new(policy.Instance)})
-	ctx = session.ContextWithInbound(ctx, &session.Inbound{})
-	return ctx
+func newTestContext(t *testing.T) context.Context {
+	t.Helper()
+	instance := runtime.NewInstance(context.Background())
+	instance.Policy = new(policy.Instance)
+	t.Cleanup(func() { _ = instance.Close() })
+	handler := &inbound.AlwaysOnInboundHandler{Ctx: instance.Ctx}
+	return session.ContextWithInbound(inbound.ContextWithHandler(instance.Ctx, handler), &session.Inbound{})
 }
 
 func generateRandomKey(size int) string {
@@ -314,7 +318,7 @@ func TestMultiUserManager(t *testing.T) {
 		},
 	}
 
-	inbound, err := NewMultiServer(newTestContext(), config)
+	inbound, err := NewMultiServer(newTestContext(t), config)
 	common.Must(err)
 
 	if inbound.GetUsersCount(context.Background()) != 1 {

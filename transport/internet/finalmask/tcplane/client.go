@@ -9,9 +9,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	xctx "github.com/GFW-knocker/Xray-core/common/ctx"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	xnet "github.com/GFW-knocker/Xray-core/common/net"
-	"github.com/GFW-knocker/Xray-core/transport/internet/finalmask"
+	"github.com/GFW-knocker/Xray-core/transport/internet"
 )
 
 const (
@@ -92,7 +93,9 @@ type clientConn struct {
 	cfg    *Config
 	keys   *keys
 	dest   xnet.Destination
-	dial   func(xnet.Destination) (net.Conn, error)
+	dial   func(context.Context, xnet.Destination) (net.Conn, error)
+	ctx    context.Context // ends with Close or with the owning outbound; for dialing lanes
+	cancel context.CancelFunc
 	ports  []uint32
 	sessID sessionID
 
@@ -130,19 +133,20 @@ type clientConn struct {
 	closeCh   chan struct{}
 }
 
-func newClientConn(c *Config, dest *xnet.Destination, dialer *finalmask.Dialer) (*clientConn, error) {
+func newClientConn(ctx context.Context, c *Config, dest *xnet.Destination, dialer *internet.MaskDialer) (*clientConn, error) {
 	if dest == nil || dialer == nil {
 		return nil, goerrors.New("tcplane: no destination")
 	}
-	dial := dialer.DialTCPDetached
-	if dial == nil {
-		dial = dialer.DialTCP
-	}
+	// Lanes are dialed for as long as the connection lives, so they follow the
+	// outbound that owns it and not the request that happened to open it.
+	connCtx, cancel := xctx.ContextWithParents(context.WithoutCancel(ctx), dialer.Owner())
 	cc := &clientConn{
+		ctx:      connCtx,
+		cancel:   cancel,
 		cfg:      c,
 		keys:     newKeys(c.Password),
 		dest:     *dest,
-		dial:     dial,
+		dial:     dialer.DialTCP,
 		ports:    c.Ports,
 		readyCh:  make(chan struct{}),
 		tokens:   float64(burst(c)),
@@ -204,7 +208,7 @@ func (c *clientConn) active(now time.Time) bool {
 // fillLocked drops stale lanes and dials new ones until enough are open or
 // connecting, within the lane rate.
 func (c *clientConn) fillLocked() {
-	if c.closed() {
+	if c.closed() || c.ctx.Err() != nil {
 		return
 	}
 	now := time.Now()
@@ -342,7 +346,7 @@ func (c *clientConn) dialLane(role byte) {
 	}
 	c.mu.Unlock()
 	go func() {
-		conn, err := c.dial(dest)
+		conn, err := c.dial(c.ctx, dest)
 		res <- result{conn, err}
 	}()
 	var r result
@@ -653,6 +657,7 @@ func (c *clientConn) ReadFrom(p []byte) (int, net.Addr, error) {
 func (c *clientConn) Close() error {
 	c.closeOnce.Do(func() {
 		close(c.closeCh)
+		c.cancel()
 		c.mu.Lock()
 		if c.refill != nil {
 			c.refill.Stop()

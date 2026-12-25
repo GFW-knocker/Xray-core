@@ -26,7 +26,6 @@ import (
 	mvencryption "github.com/GFW-knocker/Xray-core/proxy/mvless/encryption"
 	"github.com/GFW-knocker/Xray-core/proxy/vless/encryption"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
-	"github.com/GFW-knocker/Xray-core/transport/internet/finalmask"
 	"github.com/GFW-knocker/Xray-core/transport/internet/reality"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 	"github.com/GFW-knocker/Xray-core/transport/internet/tls"
@@ -68,8 +67,8 @@ type Inbound interface {
 
 // An Outbound process outbound connections.
 type Outbound interface {
-	// Process processes the given connection. The given dialer may be used to dial a system outbound connection.
-	Process(context.Context, *buf.Link, internet.Dialer) error
+	// Process processes the given connection.
+	Process(context.Context, *buf.Link) error
 }
 
 // UserManager is the interface for Inbounds and Outbounds that can manage their users.
@@ -88,10 +87,6 @@ type UserManager interface {
 
 	// Get users count.
 	GetUsersCount(context.Context) int64
-}
-
-type GetOutbound interface {
-	GetOutbound() Outbound
 }
 
 // TrafficState is used to track uplink and downlink of one connection
@@ -719,7 +714,7 @@ func UnwrapRawConn(conn net.Conn) (net.Conn, stats.Counter, stats.Counter) {
 			}
 		}
 
-		conn = finalmask.UnwrapTcpMask(conn)
+		conn = internet.UnwrapTcpMask(conn)
 
 		if pc, ok := conn.(*proxyproto.Conn); ok {
 			conn = pc.Raw()
@@ -821,7 +816,7 @@ func readV(ctx context.Context, reader buf.Reader, writer buf.Writer, timer sign
 
 func IsRAWTransportWithoutSecurity(conn stat.Connection) bool {
 	iConn := stat.TryUnwrapStatsConn(conn)
-	iConn = finalmask.UnwrapTcpMask(iConn)
+	iConn = internet.UnwrapTcpMask(iConn)
 	_, ok1 := iConn.(*proxyproto.Conn)
 	_, ok2 := iConn.(*net.TCPConn)
 	_, ok3 := iConn.(*internet.UnixConnWrapper)

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/GFW-knocker/Xray-core/app/policy"
+	proxyman "github.com/GFW-knocker/Xray-core/app/proxyman/inbound"
 	"github.com/GFW-knocker/Xray-core/app/routing"
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/buf"
@@ -14,9 +15,8 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/protocol"
 	"github.com/GFW-knocker/Xray-core/common/session"
-	"github.com/GFW-knocker/Xray-core/proxy"
+	"github.com/GFW-knocker/Xray-core/core/runtime"
 	"github.com/GFW-knocker/Xray-core/proxy/hysteria/account"
-	"github.com/GFW-knocker/Xray-core/transport/internet"
 	"github.com/GFW-knocker/Xray-core/transport/internet/hysteria"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 )
@@ -28,15 +28,14 @@ type Server struct {
 }
 
 func NewServer(ctx context.Context, config *ServerConfig) (*Server, error) {
-	deps := proxy.DependenciesFromContext(ctx)
-	p := deps.Policy
-
-	streamSettings := session.StreamSettingsFromContext(ctx).(*internet.MemoryStreamConfig)
+	parent := proxyman.FromContext(ctx)
+	instance := runtime.MustFromContext(ctx)
+	streamSettings := parent.StreamSettings
 	if _, ok := streamSettings.ProtocolSettings.(*hysteria.Config); !ok {
 		return nil, errors.New("not hysteria transport")
 	}
 
-	validator := account.NewValidator()
+	validator := account.NewValidator(ctx)
 	for _, user := range config.Users {
 		u, err := user.ToMemoryUser()
 		if err != nil {
@@ -51,12 +50,12 @@ func NewServer(ctx context.Context, config *ServerConfig) (*Server, error) {
 	return &Server{
 		config:        config,
 		validator:     validator,
-		policyManager: p,
+		policyManager: instance.Policy,
 	}, nil
 }
 
-func (s *Server) HysteriaInboundValidator() *account.Validator {
-	return s.validator
+func (s *Server) ListenerContext(ctx context.Context) context.Context {
+	return hysteria.ContextWithValidator(ctx, s.validator)
 }
 
 func (s *Server) AddUser(ctx context.Context, user *protocol.MemoryUser) error {
@@ -91,16 +90,13 @@ func (s *Server) Process(ctx context.Context, network net.Network, conn stat.Con
 
 	iConn := stat.TryUnwrapStatsConn(conn)
 
-	if v, ok := iConn.(interface{ User() *protocol.MemoryUser }); ok {
-		user := v.User()
-		if user != nil {
-			inbound.User = user
-			a := user.Account.(*account.MemoryAccount)
-			inbound.VlessRoute = a.VR
-			var cancel context.CancelFunc
-			ctx, cancel = c.ContextWithParents(ctx, a.Ctx)
-			defer cancel()
-		}
+	if user := hysteria.UserFromContext(ctx); user != nil {
+		inbound.User = user
+		a := user.Account.(*account.MemoryAccount)
+		inbound.VlessRoute = a.VR
+		var cancel context.CancelFunc
+		ctx, cancel = c.ContextWithParents(ctx, a.Ctx)
+		defer cancel()
 	}
 
 	if _, ok := iConn.(*hysteria.InterConn); ok {

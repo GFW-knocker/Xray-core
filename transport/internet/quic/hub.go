@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	xctx "github.com/GFW-knocker/Xray-core/common/ctx"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/protocol/tls/cert"
@@ -15,6 +16,7 @@ import (
 
 // Listener is an internet.Listener that listens for TCP connections.
 type Listener struct {
+	ctx        context.Context
 	quicParams *internet.QuicParams
 	rawConn    net.PacketConn
 	tr         *quic.Transport
@@ -24,6 +26,8 @@ type Listener struct {
 }
 
 func (l *Listener) acceptStreams(conn *quic.Conn) {
+	ctx, cancel := xctx.ContextWithParents(l.ctx, conn.Context())
+	defer cancel()
 	for {
 		stream, err := conn.AcceptStream(context.Background())
 		if err != nil {
@@ -48,7 +52,7 @@ func (l *Listener) acceptStreams(conn *quic.Conn) {
 			remote: conn.RemoteAddr(),
 		}
 
-		l.addConn(conn)
+		l.addConn(ctx, conn)
 	}
 }
 
@@ -107,15 +111,9 @@ func Listen(ctx context.Context, address net.Address, port net.Port, streamSetti
 		IP:   address.IP(),
 		Port: int(port),
 	}
-	var rawConn net.PacketConn
-	var err error
-	if streamSettings.FinalMask != nil {
-		// the masks wrap the socket, so the transport's own header and
-		// encryption still go on first and the masks act on what goes out
-		rawConn, err = streamSettings.FinalMask.ListenPacket(context.Background(), listenAddr)
-	} else {
-		rawConn, err = internet.ListenSystemPacket(context.Background(), listenAddr, streamSettings.SocketSettings)
-	}
+	// The masks wrap the socket, so the transport's own header and encryption
+	// still go on first and the masks act on what goes out.
+	rawConn, err := streamSettings.FinalMask.ListenUDP(ctx, listenAddr)
 	if err != nil {
 		return nil, err
 	}
@@ -128,16 +126,7 @@ func Listen(ctx context.Context, address net.Address, port net.Port, streamSetti
 		MaxIncomingUniStreams: -1,
 	}
 
-	pktConn := rawConn
-	if streamSettings.FinalMask == nil {
-		udpConn, ok := rawConn.(*net.UDPConn)
-		if !ok {
-			rawConn.Close()
-			return nil, errors.New("QUIC with sockopt is unsupported")
-		}
-		pktConn = udpConn
-	}
-	conn, err := wrapSysConn(pktConn, config)
+	conn, err := wrapSysConn(rawConn, config)
 	if err != nil {
 		// conn is nil here
 		rawConn.Close()
@@ -155,6 +144,7 @@ func Listen(ctx context.Context, address net.Address, port net.Port, streamSetti
 	}
 
 	listener := &Listener{
+		ctx:        ctx,
 		quicParams: streamSettings.QuicParams,
 		done:       done.New(),
 		rawConn:    conn,

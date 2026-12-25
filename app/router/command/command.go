@@ -9,6 +9,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/app/routing"
 	"github.com/GFW-knocker/Xray-core/app/stats"
 	"github.com/GFW-knocker/Xray-core/common/errors"
+	"github.com/GFW-knocker/Xray-core/core/runtime"
 	"google.golang.org/grpc"
 )
 
@@ -80,8 +81,8 @@ func (s *routingServer) TestRoute(ctx context.Context, request *TestRouteRequest
 		return nil, err
 	}
 	if request.PublishResult && s.routingStats != nil {
-		ctx, _ := context.WithTimeout(context.Background(), 4*time.Second)
-		s.routingStats.Publish(ctx, route)
+		publishCtx, _ := context.WithTimeout(context.WithoutCancel(ctx), 4*time.Second)
+		s.routingStats.Publish(publishCtx, route)
 	}
 	return AsProtobufMessage(request.FieldSelectors)(route), nil
 }
@@ -132,6 +133,6 @@ func (s *service) Register(server *grpc.Server) {
 	server.RegisterService(&vCoreDesc, rs)
 }
 
-func NewService(_ context.Context, _ *Config, deps commander.Dependencies) (commander.Service, error) {
-	return &service{router: deps.Router}, nil
+func NewService(ctx context.Context, _ *Config) (commander.Service, error) {
+	return &service{router: runtime.MustFromContext(ctx).Router}, nil
 }
