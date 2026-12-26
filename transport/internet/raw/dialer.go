@@ -64,7 +64,7 @@ func Dial(ctx context.Context, dest net.Destination, streamSettings *internet.Me
 			}
 		}
 		if fingerprint := tls.GetFingerprint(config.Fingerprint); fingerprint != nil {
-			if conn, err = config.SpoofSNI(ctx, conn); err != nil {
+			if conn, err = config.SpoofSNI(ctx, conn, streamSettings.SocketSettings); err != nil {
 				return nil, err
 			}
 			conn = tls.UClient(conn, tlsConfig, fingerprint)

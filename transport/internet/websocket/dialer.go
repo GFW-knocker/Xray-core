@@ -70,7 +70,7 @@ func dialWebSocket(ctx context.Context, dest net.Destination, streamSettings *in
 					return nil, errors.New("failed to dial to dest").Base(err)
 				}
 
-				if pconn, err = tConfig.SpoofSNI(ctx, pconn); err != nil {
+				if pconn, err = tConfig.SpoofSNI(ctx, pconn, streamSettings.SocketSettings); err != nil {
 					return nil, err
 				}
 				// TLS and apply the handshake

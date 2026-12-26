@@ -159,7 +159,7 @@ func (d *dialer) getGrpcClient(ctx context.Context, dest net.Destination) (*grpc
 				if tlsConfig != nil {
 					config := tlsConfig.GetTLSConfig(tls.WithDestination(dest))
 					if fingerprint := tls.GetFingerprint(tlsConfig.Fingerprint); fingerprint != nil {
-						if c, err = tlsConfig.SpoofSNI(gctx, c); err != nil {
+						if c, err = tlsConfig.SpoofSNI(gctx, c, streamSettings.SocketSettings); err != nil {
 							return nil, err
 						}
 						conn := tls.UClient(c, config, fingerprint).(*tls.UConn)

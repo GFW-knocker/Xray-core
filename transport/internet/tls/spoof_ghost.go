@@ -30,7 +30,6 @@ type ghostPlan struct {
 	bytes [ghostCount]byte
 }
 
-// matches reports whether p is the record that the plan was made for.
 func (p *ghostPlan) matches(b []byte) bool {
 	return len(b) == p.size && b[0] == 0x16 && slices.Equal(b[len(b)-ghostCount:], ghostTail)
 }
@@ -166,34 +165,27 @@ func helloExtensions(hello []byte) (first int, types map[uint16]bool, err error)
 	return first, types, nil
 }
 
-// sendGhost sends the record p by plan.
-func (c *spoofConn) sendGhost(p []byte, plan *ghostPlan) (int, error) {
-	head := append(slices.Clone(p[:plan.at]), plan.bytes[0])
+func (p *ghostPlan) send(c *spoofConn, b []byte) (fresh bool, err error) {
+	head := append(slices.Clone(b[:p.at]), p.bytes[0])
 	if n, err := sendGhostBytes(c.raw, head); err != nil {
-		if n > 0 {
-			return 0, errors.New("sniSpoof: sent ", n, " of ", len(head), " bytes").Base(err)
-		}
-		if err := c.unspoofed(err); err != nil {
-			return 0, err
-		}
-		return c.Conn.Write(p)
+		return n == 0, err
 	}
-	for _, b := range plan.bytes[1:] {
+	for _, ghost := range p.bytes[1:] {
 		if err := c.pause(); err != nil {
-			return 0, err
+			return false, err
 		}
-		if _, err := sendGhostBytes(c.raw, []byte{b}); err != nil {
-			return 0, errors.New("sniSpoof: failed to send").Base(err)
+		if _, err := sendGhostBytes(c.raw, []byte{ghost}); err != nil {
+			return false, err
 		}
 	}
-	tail := len(p) - ghostCount
-	for _, part := range [][]byte{p[plan.at:tail], p[tail:]} {
+	tail := len(b) - ghostCount
+	for _, part := range [][]byte{b[p.at:tail], b[tail:]} {
 		if err := c.pause(); err != nil {
-			return 0, err
+			return false, err
 		}
 		if _, err := c.Conn.Write(part); err != nil {
-			return 0, err
+			return false, err
 		}
 	}
-	return len(p), nil
+	return false, nil
 }

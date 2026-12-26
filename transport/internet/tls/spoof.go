@@ -10,13 +10,23 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/dice"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
+	"github.com/GFW-knocker/Xray-core/transport/internet"
 	utls "github.com/refraction-networking/utls"
 )
 
 // Methods of SniSpoof.
 const (
 	SpoofGhost = "ghost"
+	SpoofDecoy = "decoy"
 )
+
+// spoofPlan is how to send one ClientHello.
+type spoofPlan interface {
+	// matches reports whether p is the record that the plan was made for.
+	matches(p []byte) bool
+	// send sends p. fresh is true if nothing was sent when it fails.
+	send(c *spoofConn, p []byte) (fresh bool, err error)
+}
 
 // spoofConn sends the ClientHello by the config's "sniSpoof". All other writes go
 // straight to the socket.
@@ -27,14 +37,16 @@ type spoofConn struct {
 	opt *SniSpoof
 	sni string // picked from opt.Sni
 
+	sockopt *internet.SocketConfig
+
 	prepareOnce sync.Once
 	prepareErr  error
-	plan        *ghostPlan // how to send the ClientHello, nil once it is sent
+	plan        spoofPlan // nil once the ClientHello is sent
 }
 
 // SpoofSNI wraps conn for UClient when the config has "sniSpoof". It closes conn
 // when it returns an error.
-func (c *Config) SpoofSNI(ctx context.Context, conn net.Conn) (net.Conn, error) {
+func (c *Config) SpoofSNI(ctx context.Context, conn net.Conn, sockopt *internet.SocketConfig) (net.Conn, error) {
 	opt := c.GetSniSpoof()
 	if opt == nil || len(opt.Sni) == 0 {
 		return conn, nil
@@ -53,7 +65,7 @@ func (c *Config) SpoofSNI(ctx context.Context, conn net.Conn) (net.Conn, error) 
 		errors.LogWarningInner(ctx, err, "sniSpoof: the real server name is sent to ", conn.RemoteAddr())
 		return conn, nil
 	}
-	return &spoofConn{Conn: conn, raw: raw, ctx: ctx, opt: opt, sni: opt.Sni[dice.Roll(len(opt.Sni))]}, nil
+	return &spoofConn{Conn: conn, raw: raw, ctx: ctx, opt: opt, sni: opt.Sni[dice.Roll(len(opt.Sni))], sockopt: sockopt}, nil
 }
 
 // RawConn and Splice let XTLS and splice reach the socket (internet.TcpMaskConn).
@@ -69,7 +81,13 @@ func (c *spoofConn) prepare(u *utls.UConn) error {
 			return
 		}
 		extensions := u.Extensions
-		plan, err := planGhost(u, c.sni)
+		var plan spoofPlan
+		var err error
+		if c.opt.Method == SpoofDecoy {
+			plan, err = c.planDecoy(u)
+		} else {
+			plan, err = planGhost(u, c.sni)
+		}
 		if err != nil {
 			u.Extensions = extensions // the handshake builds the hello again
 			c.prepareErr = c.unspoofed(err)
@@ -103,11 +121,17 @@ func (c *spoofConn) Write(p []byte) (int, error) {
 		}
 		return c.Conn.Write(p)
 	}
-	n, err := c.sendGhost(p, plan)
-	if err == nil {
-		errors.LogInfo(c.ctx, "sniSpoof: used ", c.sni, " for ", c.RemoteAddr())
+	if fresh, err := plan.send(c, p); err != nil {
+		if !fresh {
+			return 0, errors.New("sniSpoof: failed to send to ", c.RemoteAddr()).Base(err)
+		}
+		if err := c.unspoofed(err); err != nil {
+			return 0, err
+		}
+		return c.Conn.Write(p)
 	}
-	return n, err
+	errors.LogInfo(c.ctx, "sniSpoof: used ", c.sni, " for ", c.RemoteAddr())
+	return len(p), nil
 }
 
 // pause waits "delay", or fails when the dial is given up.

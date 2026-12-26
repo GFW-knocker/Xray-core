@@ -110,7 +110,11 @@ func (c *UConn) HandshakeContext(ctx context.Context) error {
 			return err
 		}
 	}
-	return c.UConn.HandshakeContext(ctx)
+	err := c.UConn.HandshakeContext(ctx)
+	if err != nil && c.spoof != nil {
+		c.spoof.failed()
+	}
+	return err
 }
 
 func (c *UConn) HandshakeContextServerName(ctx context.Context) string {

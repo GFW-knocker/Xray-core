@@ -3,6 +3,7 @@ package conf
 import (
 	"context"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/GFW-knocker/Xray-core/common/errors"
@@ -10,8 +11,13 @@ import (
 )
 
 const (
-	defaultSpoofDelay = 20 // ms
+	// ms
+	defaultGhostDelay = 20
+	defaultDecoyDelay = 30
 	maxSpoofDelay     = 2000
+
+	defaultDecoyMargin = 2
+	maxDecoyMargin     = 20
 )
 
 var spoofNameRegexp = regexp.MustCompile(`^[a-z0-9_]([a-z0-9_-]*[a-z0-9])?(\.[a-z0-9_]([a-z0-9_-]*[a-z0-9])?)+$`)
@@ -22,6 +28,28 @@ type SniSpoofConfig struct {
 	SNI    StringList  `json:"sni"`
 	Strict bool        `json:"strict"`
 	Delay  *Int32Range `json:"delay"`
+
+	// decoy only
+	TTL         *SpoofTTL `json:"ttl"`
+	Margin      *uint32   `json:"margin"`
+	Fingerprint string    `json:"fingerprint"`
+}
+
+// SpoofTTL is a number, or 0 for "auto".
+type SpoofTTL uint32
+
+func (t *SpoofTTL) UnmarshalJSON(data []byte) error {
+	text := strings.Trim(string(data), `"`)
+	if strings.EqualFold(text, "auto") {
+		*t = 0
+		return nil
+	}
+	ttl, err := strconv.ParseUint(text, 10, 8)
+	if err != nil || ttl == 0 {
+		return errors.New(`"ttl" must be "auto" or 1 to 255: `, text)
+	}
+	*t = SpoofTTL(ttl)
+	return nil
 }
 
 func (c *SniSpoofConfig) Build(fingerprint string) (*tls.SniSpoof, error) {
@@ -29,7 +57,7 @@ func (c *SniSpoofConfig) Build(fingerprint string) (*tls.SniSpoof, error) {
 	switch spoof.Method {
 	case "":
 		spoof.Method = tls.SpoofGhost
-	case tls.SpoofGhost:
+	case tls.SpoofGhost, tls.SpoofDecoy:
 	default:
 		return nil, errors.New(`unknown "method": `, c.Method)
 	}
@@ -47,7 +75,16 @@ func (c *SniSpoofConfig) Build(fingerprint string) (*tls.SniSpoof, error) {
 	if fingerprint == "unsafe" || fingerprint == "hellogolang" {
 		return nil, errors.New(`"`, spoof.Method, `" doesn't work with "fingerprint": "`, fingerprint, `"`)
 	}
-	spoof.DelayMin, spoof.DelayMax = defaultSpoofDelay, defaultSpoofDelay
+	delay := uint32(defaultGhostDelay)
+	if spoof.Method == tls.SpoofDecoy {
+		delay = defaultDecoyDelay
+		if err := c.buildDecoy(spoof); err != nil {
+			return nil, err
+		}
+	} else if c.TTL != nil || c.Margin != nil || c.Fingerprint != "" {
+		return nil, errors.New(`"ttl", "margin" and "fingerprint" are for the method "`, tls.SpoofDecoy, `", not "`, spoof.Method, `"`)
+	}
+	spoof.DelayMin, spoof.DelayMax = delay, delay
 	if c.Delay != nil {
 		if c.Delay.From < 1 || c.Delay.To > maxSpoofDelay {
 			return nil, errors.New(`"delay" must be 1 to `, maxSpoofDelay, ` ms: `, c.Delay.String())
@@ -55,6 +92,27 @@ func (c *SniSpoofConfig) Build(fingerprint string) (*tls.SniSpoof, error) {
 		spoof.DelayMin, spoof.DelayMax = uint32(c.Delay.From), uint32(c.Delay.To)
 	}
 	return spoof, nil
+}
+
+func (c *SniSpoofConfig) buildDecoy(spoof *tls.SniSpoof) error {
+	if c.TTL != nil {
+		spoof.Ttl = uint32(*c.TTL)
+	}
+	spoof.Margin = defaultDecoyMargin
+	if c.Margin != nil {
+		if spoof.Ttl != 0 {
+			return errors.New(`"margin" only works with "ttl": "auto"`)
+		}
+		if *c.Margin < 1 || *c.Margin > maxDecoyMargin {
+			return errors.New(`"margin" must be 1 to `, maxDecoyMargin, `: `, *c.Margin)
+		}
+		spoof.Margin = *c.Margin
+	}
+	spoof.Fingerprint = strings.ToLower(c.Fingerprint)
+	if spoof.Fingerprint == "unsafe" || spoof.Fingerprint == "hellogolang" || tls.GetFingerprint(spoof.Fingerprint) == nil {
+		return errors.New(`invalid "fingerprint": `, c.Fingerprint)
+	}
+	return nil
 }
 
 // checkSniSpoof refuses what keeps "sniSpoof" from the socket, and warns where

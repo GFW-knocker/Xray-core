@@ -71,7 +71,7 @@ func dialhttpUpgrade(ctx context.Context, dest net.Destination, streamSettings *
 	if tConfig != nil {
 		tlsConfig := tConfig.GetTLSConfig(tls.WithDestination(dest), tls.WithNextProto("http/1.1"))
 		if fingerprint := tls.GetFingerprint(tConfig.Fingerprint); fingerprint != nil {
-			if pconn, err = tConfig.SpoofSNI(ctx, pconn); err != nil {
+			if pconn, err = tConfig.SpoofSNI(ctx, pconn, streamSettings.SocketSettings); err != nil {
 				return nil, err
 			}
 			conn = tls.UClient(pconn, tlsConfig, fingerprint)

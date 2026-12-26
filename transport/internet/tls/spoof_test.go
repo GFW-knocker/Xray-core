@@ -101,7 +101,7 @@ func TestSpoofGhostInline(t *testing.T) {
 				t.Skip("fails without sniSpoof too: ", err)
 			}
 			common.Must(keepGhosts(server.(*net.TCPConn)))
-			conn, err := config.SpoofSNI(context.Background(), client)
+			conn, err := config.SpoofSNI(context.Background(), client, nil)
 			common.Must(err)
 			go UClient(conn, config.GetTLSConfig(), id).(*UConn).HandshakeContext(context.Background())
 			server.SetReadDeadline(time.Now().Add(10 * time.Second))
@@ -167,7 +167,7 @@ func TestSpoofGhostHandshake(t *testing.T) {
 			run := func(config *Config, websocket bool) (string, error) {
 				client, server := pair(t)
 				names := make(chan string, 1)
-				conn, err := config.SpoofSNI(context.Background(), client)
+				conn, err := config.SpoofSNI(context.Background(), client, nil)
 				common.Must(err)
 				u := UClient(conn, config.GetTLSConfig(), id).(*UConn)
 				handshake := u.HandshakeContext
@@ -200,7 +200,7 @@ func TestSpoofGhostTLS12(t *testing.T) {
 	client, server := pair(t)
 	names := make(chan string, 1)
 	config := spoofConfig(true)
-	conn, err := config.SpoofSNI(context.Background(), client)
+	conn, err := config.SpoofSNI(context.Background(), client, nil)
 	common.Must(err)
 	u := UClient(conn, config.GetTLSConfig(), &utls.HelloChrome_Auto).(*UConn)
 	common.Must(echo(t, u, u.HandshakeContext, tlsServer(server, names, gotls.VersionTLS12)))
@@ -239,11 +239,11 @@ func TestSpoofLongestName(t *testing.T) {
 func TestSpoofUnusableConn(t *testing.T) {
 	a, b := gonet.Pipe()
 	defer b.Close()
-	conn, err := spoofConfig(false).SpoofSNI(context.Background(), a)
+	conn, err := spoofConfig(false).SpoofSNI(context.Background(), a, nil)
 	if err != nil || conn != a {
 		t.Error("not strict: should go on without: ", err)
 	}
-	if _, err := spoofConfig(true).SpoofSNI(context.Background(), a); err == nil {
+	if _, err := spoofConfig(true).SpoofSNI(context.Background(), a, nil); err == nil {
 		t.Error("strict: should fail")
 	}
 	if _, err := a.Write([]byte{1}); err == nil {
@@ -257,7 +257,7 @@ func TestSpoofUnshaped(t *testing.T) {
 	for _, strict := range []bool{true, false} {
 		client, server := pair(t)
 		config := spoofConfig(strict)
-		conn, err := config.SpoofSNI(context.Background(), client)
+		conn, err := config.SpoofSNI(context.Background(), client, nil)
 		common.Must(err)
 		u := UClient(conn, config.GetTLSConfig(), &utls.HelloChrome_Auto).(*UConn)
 		common.Must(u.BuildHandshakeState())
@@ -279,7 +279,7 @@ func TestSpoofUnshaped(t *testing.T) {
 
 func TestSpoofNone(t *testing.T) {
 	client, _ := pair(t)
-	conn, err := (&Config{}).SpoofSNI(context.Background(), client)
+	conn, err := (&Config{}).SpoofSNI(context.Background(), client, nil)
 	common.Must(err)
 	if conn != client || UClient(conn, &gotls.Config{}, &utls.HelloChrome_Auto).(*UConn).spoof != nil {
 		t.Error("changes a config without sniSpoof")
@@ -293,7 +293,7 @@ func TestSpoofWithECH(t *testing.T) {
 		common.Must(err)
 		defer client.Close()
 		config := spoofConfig(true)
-		conn, err := config.SpoofSNI(context.Background(), client)
+		conn, err := config.SpoofSNI(context.Background(), client, nil)
 		common.Must(err)
 		tlsConfig := config.GetTLSConfig()
 		tlsConfig.EncryptedClientHelloConfigList = configList

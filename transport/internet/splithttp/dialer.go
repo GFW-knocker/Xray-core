@@ -170,7 +170,7 @@ func createHTTPClient(parentCtx context.Context, dest net.Destination, streamSet
 
 		if gotlsConfig != nil {
 			if fingerprint := tls.GetFingerprint(tlsConfig.Fingerprint); fingerprint != nil {
-				if conn, err = tlsConfig.SpoofSNI(ctxInner, conn); err != nil {
+				if conn, err = tlsConfig.SpoofSNI(ctxInner, conn, streamSettings.SocketSettings); err != nil {
 					return nil, err
 				}
 				conn = tls.UClient(conn, gotlsConfig, fingerprint)

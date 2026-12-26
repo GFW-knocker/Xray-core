@@ -179,7 +179,7 @@ func (x *Certificate) GetBuildChain() bool {
 // GFW-knocker: "sniSpoof" of "tlsSettings".
 type SniSpoof struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// "ghost"
+	// "ghost" or "decoy"
 	Method string `protobuf:"bytes,1,opt,name=method,proto3" json:"method,omitempty"`
 	// One is picked for each connection.
 	Sni []string `protobuf:"bytes,2,rep,name=sni,proto3" json:"sni,omitempty"`
@@ -187,8 +187,14 @@ type SniSpoof struct {
 	// its real server name.
 	Strict bool `protobuf:"varint,3,opt,name=strict,proto3" json:"strict,omitempty"`
 	// Milliseconds.
-	DelayMin      uint32 `protobuf:"varint,4,opt,name=delay_min,json=delayMin,proto3" json:"delay_min,omitempty"`
-	DelayMax      uint32 `protobuf:"varint,5,opt,name=delay_max,json=delayMax,proto3" json:"delay_max,omitempty"`
+	DelayMin uint32 `protobuf:"varint,4,opt,name=delay_min,json=delayMin,proto3" json:"delay_min,omitempty"`
+	DelayMax uint32 `protobuf:"varint,5,opt,name=delay_max,json=delayMax,proto3" json:"delay_max,omitempty"`
+	// decoy: the TTL, 0 to measure it.
+	Ttl uint32 `protobuf:"varint,6,opt,name=ttl,proto3" json:"ttl,omitempty"`
+	// decoy: subtracted from a measured TTL.
+	Margin uint32 `protobuf:"varint,7,opt,name=margin,proto3" json:"margin,omitempty"`
+	// decoy: a uTLS fingerprint, empty for that of the connection.
+	Fingerprint   string `protobuf:"bytes,8,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -256,6 +262,27 @@ func (x *SniSpoof) GetDelayMax() uint32 {
 		return x.DelayMax
 	}
 	return 0
+}
+
+func (x *SniSpoof) GetTtl() uint32 {
+	if x != nil {
+		return x.Ttl
+	}
+	return 0
+}
+
+func (x *SniSpoof) GetMargin() uint32 {
+	if x != nil {
+		return x.Margin
+	}
+	return 0
+}
+
+func (x *SniSpoof) GetFingerprint() string {
+	if x != nil {
+		return x.Fingerprint
+	}
+	return ""
 }
 
 type Config struct {
@@ -486,13 +513,16 @@ const file_transport_internet_tls_config_proto_rawDesc = "" +
 	"\x05Usage\x12\x10\n" +
 	"\fENCIPHERMENT\x10\x00\x12\x14\n" +
 	"\x10AUTHORITY_VERIFY\x10\x01\x12\x13\n" +
-	"\x0fAUTHORITY_ISSUE\x10\x02\"\x86\x01\n" +
+	"\x0fAUTHORITY_ISSUE\x10\x02\"\xd2\x01\n" +
 	"\bSniSpoof\x12\x16\n" +
 	"\x06method\x18\x01 \x01(\tR\x06method\x12\x10\n" +
 	"\x03sni\x18\x02 \x03(\tR\x03sni\x12\x16\n" +
 	"\x06strict\x18\x03 \x01(\bR\x06strict\x12\x1b\n" +
 	"\tdelay_min\x18\x04 \x01(\rR\bdelayMin\x12\x1b\n" +
-	"\tdelay_max\x18\x05 \x01(\rR\bdelayMax\"\xb5\a\n" +
+	"\tdelay_max\x18\x05 \x01(\rR\bdelayMax\x12\x10\n" +
+	"\x03ttl\x18\x06 \x01(\rR\x03ttl\x12\x16\n" +
+	"\x06margin\x18\a \x01(\rR\x06margin\x12 \n" +
+	"\vfingerprint\x18\b \x01(\tR\vfingerprint\"\xb5\a\n" +
 	"\x06Config\x12%\n" +
 	"\x0eallow_insecure\x18\x01 \x01(\bR\rallowInsecure\x12J\n" +
 	"\vcertificate\x18\x02 \x03(\v2(.xray.transport.internet.tls.CertificateR\vcertificate\x12\x1f\n" +

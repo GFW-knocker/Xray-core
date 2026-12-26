@@ -39,7 +39,7 @@ message Certificate {
 
 // GFW-knocker: "sniSpoof" of "tlsSettings".
 message SniSpoof {
-  // "ghost"
+  // "ghost" or "decoy"
   string method = 1;
 
   // One is picked for each connection.
@@ -52,6 +52,15 @@ message SniSpoof {
   // Milliseconds.
   uint32 delay_min = 4;
   uint32 delay_max = 5;
+
+  // decoy: the TTL, 0 to measure it.
+  uint32 ttl = 6;
+
+  // decoy: subtracted from a measured TTL.
+  uint32 margin = 7;
+
+  // decoy: a uTLS fingerprint, empty for that of the connection.
+  string fingerprint = 8;
 }
 
 message Config {

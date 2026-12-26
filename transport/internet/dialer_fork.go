@@ -4,9 +4,11 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"syscall"
 
 	"github.com/GFW-knocker/Xray-core/app/dns/types"
 	"github.com/GFW-knocker/Xray-core/app/outbound"
+	"github.com/GFW-knocker/Xray-core/common/net"
 )
 
 // GFW-knocker: which DNS client and outbounds DialSystem and LookupForIP use.
@@ -59,4 +61,35 @@ func systemServices(ctx context.Context) (dns.Client, outbound.Manager) {
 	}
 	newest := liveServices[len(liveServices)-1]
 	return newest.dns, newest.outbound
+}
+
+// DialTCPControlled opens a TCP connection to the address remote with sockopt and
+// the registered controllers, like a direct DialSystem, and calls control on the
+// socket after them. src may be nil.
+func DialTCPControlled(ctx context.Context, src net.IP, remote string, sockopt *SocketConfig, control func(fd uintptr) error) (net.Conn, error) {
+	dialer := &net.Dialer{KeepAlive: -1}
+	if src != nil {
+		dialer.LocalAddr = &net.TCPAddr{IP: src}
+	}
+	dialer.Control = func(network, address string, c syscall.RawConn) error {
+		for _, ctl := range Controllers {
+			if err := ctl(network, address, c); err != nil {
+				return err
+			}
+		}
+		var err error
+		cerr := c.Control(func(fd uintptr) {
+			if sockopt != nil {
+				if err = applyOutboundSocketOptions(network, address, fd, sockopt); err != nil {
+					return
+				}
+			}
+			err = control(fd)
+		})
+		if cerr != nil {
+			return cerr
+		}
+		return err
+	}
+	return dialer.DialContext(ctx, "tcp", remote)
 }
