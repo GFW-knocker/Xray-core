@@ -200,7 +200,6 @@ func createHTTPClient(parentCtx context.Context, dest net.Destination, streamSet
 		ctx:             clientCtx,
 		cancel:          cancel,
 		transportConfig: transportConfig,
-		uploadRawPool:   &sync.Pool{},
 	}
 
 	httpConfig := http2.ClientConfig{

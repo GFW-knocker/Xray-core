@@ -3,11 +3,9 @@ package splithttp
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptrace"
-	"sync"
 	"sync/atomic"
 
 	"github.com/GFW-knocker/Xray-core/common"
@@ -40,7 +38,7 @@ type DefaultDialerClient struct {
 	closed          atomic.Bool
 
 	// Raw HTTP/1.1 connections for packet-up.
-	uploadRawPool  *sync.Pool
+	h1Uploads      h1Uploader
 	dialUploadConn http2.DialFunc
 }
 
@@ -139,7 +137,7 @@ func (c *DefaultDialerClient) PostPacket(ctx context.Context, url string, sessio
 			return errors.New("bad status code:", resp.Status)
 		}
 	} else {
-		// HTTP/1.1 upload connections are pooled across PostPacket calls, so do not cancel reqCtx on return.
+		// reqCtx is not canceled here, a connection that was dialed to negotiate ALPN may depend on it.
 		// stringify the entire HTTP/1.1 request so it can be
 		// safely retried. if instead req.Write is called multiple
 		// times, the body is already drained after the first
@@ -148,51 +146,12 @@ func (c *DefaultDialerClient) PostPacket(ctx context.Context, url string, sessio
 		requestBuff.Grow(512 + int(req.ContentLength))
 		common.Must(req.Write(requestBuff))
 
-		var uploadConn any
-		var h1UploadConn *H1Conn
-
-		for {
-			uploadConn = c.uploadRawPool.Get()
-			newConnection := uploadConn == nil
-			if newConnection {
-				newConn, err := dialH1(reqCtx)
-				if err != nil {
-					return err
-				}
-				h1UploadConn = NewH1Conn(newConn)
-				uploadConn = h1UploadConn
-			} else {
-				h1UploadConn = uploadConn.(*H1Conn)
-
-				// TODO: Replace 0 here with a config value later
-				// Or add some other condition for optimization purposes
-				if h1UploadConn.UnreadedResponsesCount > 0 {
-					resp, err := http.ReadResponse(h1UploadConn.RespBufReader, req)
-					if err != nil {
-						c.closed.Store(true)
-						return fmt.Errorf("error while reading response: %s", err.Error())
-					}
-					io.Copy(io.Discard, resp.Body)
-					defer resp.Body.Close()
-					if resp.StatusCode != 200 {
-						return fmt.Errorf("got non-200 error response code: %d", resp.StatusCode)
-					}
-				}
+		if answered, err := c.h1Uploads.post(ctx, c.ctx, dialH1, req, requestBuff.Bytes()); err != nil {
+			if !answered {
+				c.closed.Store(true)
 			}
-
-			_, err := h1UploadConn.Write(requestBuff.Bytes())
-			// if the write failed, we try another connection from
-			// the pool, until the write on a new connection fails.
-			// failed writes to a pooled connection are normal when
-			// the connection has been closed in the meantime.
-			if err == nil {
-				break
-			} else if newConnection {
-				return err
-			}
+			return err
 		}
-
-		c.uploadRawPool.Put(uploadConn)
 	}
 
 	return nil
