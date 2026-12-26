@@ -90,6 +90,7 @@ func Server(c net.Conn, config *tls.Config) net.Conn {
 
 type UConn struct {
 	*utls.UConn
+	spoof *spoofConn // set when the config has "sniSpoof"
 }
 
 var _ Interface = (*UConn)(nil)
@@ -103,6 +104,12 @@ func (c *UConn) HandshakeContext(ctx context.Context) error {
 	// https://github.com/chromium/chromium/blob/94dd3627e9794fa2ad276da86422cf61f5cd4578/net/socket/tls_stream_attempt.h#L36-L37
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	if c.spoof != nil {
+		if err := c.spoof.prepare(c.UConn); err != nil {
+			c.NetConn().Close()
+			return err
+		}
+	}
 	return c.UConn.HandshakeContext(ctx)
 }
 
@@ -197,7 +204,8 @@ func (c *UConn) ConnectionState() tls.ConnectionState {
 
 func UClient(c net.Conn, config *tls.Config, fingerprint *utls.ClientHelloID) net.Conn {
 	utlsConn := utls.UClient(c, copyConfig(config), *fingerprint)
-	return &UConn{UConn: utlsConn}
+	spoof, _ := c.(*spoofConn)
+	return &UConn{UConn: utlsConn, spoof: spoof}
 }
 
 // ChromeClient completes a Chrome uTLS handshake and closes c on failure.

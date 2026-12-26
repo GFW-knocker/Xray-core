@@ -336,6 +336,7 @@ type TLSConfig struct {
 	ECHConfigList           string           `json:"echConfigList"`
 	ECHSocketSettings       *SocketConfig    `json:"echSockopt"`
 	UseSystemCA             bool             `json:"useSystemCA"`
+	SniSpoof                *SniSpoofConfig  `json:"sniSpoof"`
 }
 
 // Build implements Buildable.
@@ -430,6 +431,13 @@ func (c *TLSConfig) Build() (proto.Message, error) {
 		config.EchSocketSettings = ss
 	}
 	config.UseSystemCa = c.UseSystemCA
+	if c.SniSpoof != nil {
+		spoof, err := c.SniSpoof.Build(config.Fingerprint)
+		if err != nil {
+			return nil, errors.New(`invalid "sniSpoof"`).Base(err)
+		}
+		config.SniSpoof = spoof
+	}
 
 	return config, nil
 }

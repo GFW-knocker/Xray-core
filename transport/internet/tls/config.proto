@@ -37,6 +37,23 @@ message Certificate {
   bool build_chain = 8;
 }
 
+// GFW-knocker: "sniSpoof" of "tlsSettings".
+message SniSpoof {
+  // "ghost"
+  string method = 1;
+
+  // One is picked for each connection.
+  repeated string sni = 2;
+
+  // If true, a connection that can't be spoofed fails instead of going out with
+  // its real server name.
+  bool strict = 3;
+
+  // Milliseconds.
+  uint32 delay_min = 4;
+  uint32 delay_max = 5;
+}
+
 message Config {
   // GFW-knocker: upstream retired this option; kept for backward compatibility
   // with existing configs.
@@ -90,4 +107,7 @@ message Config {
   repeated bytes pinned_peer_cert_sha256 = 22;
 
   bool use_system_ca = 23;
+
+  // GFW-knocker: numbered far from upstream's fields.
+  SniSpoof sni_spoof = 100;
 }

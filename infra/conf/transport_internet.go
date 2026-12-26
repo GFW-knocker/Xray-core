@@ -379,6 +379,11 @@ func (c *StreamConfig) Build() (*internet.StreamConfig, error) {
 			return nil, errors.New(`XDRIVE: brutal is for Hysteria servers, over h3 "congestion" is "bbr" or "reno", not "`, config.QuicParams.Congestion, `"`)
 		}
 	}
+	if c.TLSSettings != nil && c.TLSSettings.SniSpoof != nil && strings.EqualFold(c.Security, "tls") {
+		if err := c.checkSniSpoof(config.ProtocolName); err != nil {
+			return nil, err
+		}
+	}
 	// GFW-knocker: upstream refuses "brutal" over XHTTP here. The fork runs it as
 	// BBR (congestion.UseNamed), so existing configs keep working.
 
