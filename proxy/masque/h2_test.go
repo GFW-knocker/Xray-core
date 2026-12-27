@@ -11,6 +11,7 @@ import (
 	stdnet "net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 	xnet "github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 	"github.com/GFW-knocker/Xray-core/transport/internet/finalmask/fragment"
+	xtls "github.com/GFW-knocker/Xray-core/transport/internet/tls"
 	"golang.org/x/net/http2"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 )
@@ -33,6 +35,7 @@ type h2Edge struct {
 	pin      string
 	stacks   chan *stack.Stack
 	requests chan connectRequest
+	hellos   chan *gotls.ClientHelloInfo
 }
 
 // connectRequest is what the edge saw, so a test can assert the shape of the
@@ -71,12 +74,20 @@ func startH2Edge(t *testing.T) *h2Edge {
 		pin:      hex.EncodeToString(pin[:]),
 		stacks:   make(chan *stack.Stack, 4),
 		requests: make(chan connectRequest, 4),
+		hellos:   make(chan *gotls.ClientHelloInfo, 4),
 	}
 
 	tlsConfig := &gotls.Config{
 		Certificates: []gotls.Certificate{certificate},
 		NextProtos:   []string{"h2"},
 		ClientAuth:   gotls.RequireAnyClientCert,
+		GetConfigForClient: func(hello *gotls.ClientHelloInfo) (*gotls.Config, error) {
+			select {
+			case edge.hellos <- hello:
+			default:
+			}
+			return nil, nil
+		},
 	}
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -258,6 +269,76 @@ func TestH2TunnelCarriesATCPConnection(t *testing.T) {
 	}
 	if string(reply) != "HELLO" {
 		t.Errorf("got %q back, want HELLO", reply)
+	}
+}
+
+// The edge demands a client certificate, so a tunnel that comes up is also proof
+// that the certificate went along with the fingerprint.
+func TestH2TunnelWithAFingerprint(t *testing.T) {
+	isGrease := func(id uint16) bool { return id&0x0f0f == 0x0a0a && id>>8 == id&0xff }
+
+	for _, c := range []struct {
+		fingerprint string
+		name        string
+		alpn        []string // nil to not look at it
+		grease      bool
+	}{
+		{fingerprint: "", name: "edge.example.com", alpn: []string{"h2"}},
+		{fingerprint: "unsafe", name: "edge.example.com", alpn: []string{"h2"}},
+		{fingerprint: "chrome", name: "edge.example.com", alpn: []string{"h2", "http/1.1"}, grease: true},
+		{fingerprint: "chrome", name: "", alpn: []string{"h2", "http/1.1"}, grease: true},
+		{fingerprint: "edge", name: "edge.example.com", alpn: []string{"h2", "http/1.1"}, grease: true},
+		{fingerprint: "firefox", name: "edge.example.com", alpn: []string{"h2", "http/1.1"}},
+		{fingerprint: "safari", name: "edge.example.com", alpn: []string{"h2", "http/1.1"}, grease: true},
+		{fingerprint: "ios", name: "edge.example.com", alpn: []string{"h2", "http/1.1"}, grease: true},
+		{fingerprint: "random", name: "edge.example.com"},
+	} {
+		t.Run(c.fingerprint+" to "+c.name, func(t *testing.T) {
+			edge := startH2Edge(t)
+			handler := handlerForH2Edge(t, edge, &internet.MemoryStreamConfig{
+				SecuritySettings: &xtls.Config{ServerName: c.name, Fingerprint: c.fingerprint},
+			})
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+
+			tunnel, err := handler.startTunnel(ctx)
+			if err != nil {
+				t.Fatalf("startTunnel: %v", err)
+			}
+			defer tunnel.Close()
+
+			hello := <-edge.hellos
+			if hello.ServerName != c.name {
+				t.Errorf("the edge saw the name %q, want %q", hello.ServerName, c.name)
+			}
+			if c.alpn == nil {
+				return
+			}
+			if !slices.Equal(hello.SupportedProtos, c.alpn) {
+				t.Errorf("the edge saw the ALPN %q, want %q", hello.SupportedProtos, c.alpn)
+			}
+			if got := slices.ContainsFunc(hello.CipherSuites, isGrease); got != c.grease {
+				t.Errorf("GREASE among the cipher suites: %v, want %v", got, c.grease)
+			}
+		})
+	}
+}
+
+// A fingerprint must not get around the pin.
+func TestH2FingerprintStillChecksThePin(t *testing.T) {
+	edge := startH2Edge(t)
+	handler := handlerForH2Edge(t, edge, &internet.MemoryStreamConfig{
+		SecuritySettings: &xtls.Config{Fingerprint: "chrome"},
+	})
+	handler.conf.PinnedPeerPublicKeySha256 = nil // the built-in ones
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if tunnel, err := handler.startTunnel(ctx); err == nil {
+		tunnel.Close()
+		t.Fatal("the tunnel came up with a key that is not pinned")
+	} else if !strings.Contains(err.Error(), "matches none of the pins") {
+		t.Errorf("error is %q, want it to say the key is not pinned", err)
 	}
 }
 

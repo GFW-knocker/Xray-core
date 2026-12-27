@@ -113,6 +113,10 @@ func NewClient(ctx context.Context, conf *Config) (*Handler, error) {
 	h.packetSizeSetting = int(conf.InitialPacketSize)
 	h.applyChainedBudget(conf)
 
+	if fingerprint := h.fingerprint(); fingerprint != "" && conf.Transport == Config_H3 {
+		errors.LogWarning(ctx, `masque: "fingerprint" `, fingerprint, ` has no effect with "transport": "h3"`)
+	}
+
 	return h, nil
 }
 

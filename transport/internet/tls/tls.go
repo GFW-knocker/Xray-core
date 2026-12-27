@@ -234,6 +234,19 @@ func copyConfig(c *tls.Config) *utls.Config {
 		EncryptedClientHelloConfigList: c.EncryptedClientHelloConfigList,
 		NextProtos:                     c.NextProtos,
 	}
+	if get := c.GetClientCertificate; get != nil {
+		config.GetClientCertificate = func(info *utls.CertificateRequestInfo) (*utls.Certificate, error) {
+			request := &tls.CertificateRequestInfo{AcceptableCAs: info.AcceptableCAs, Version: info.Version}
+			for _, scheme := range info.SignatureSchemes {
+				request.SignatureSchemes = append(request.SignatureSchemes, tls.SignatureScheme(scheme))
+			}
+			cert, err := get(request)
+			if err != nil {
+				return nil, err
+			}
+			return &utls.Certificate{Certificate: cert.Certificate, PrivateKey: cert.PrivateKey, Leaf: cert.Leaf}, nil
+		}
+	}
 	return config
 }
 

@@ -61,27 +61,52 @@ func (h *Handler) dialTLSConn(ctx context.Context) (net.Conn, error) {
 		return nil, err
 	}
 
-	if settings := xtls.ConfigFromStreamSettings(h.streamSettings); settings != nil && settings.Fingerprint != "" {
-		// Xray's uTLS wrapper rebuilds the TLS config from a fixed list of
-		// fields, and the client certificate is not one of them. Using it here
-		// would drop the certificate the edge authenticates us by and the
-		// handshake would fail for a reason nothing would explain.
-		errors.LogWarning(ctx, `masque: ignoring "fingerprint" on the HTTP/2 carrier, `+
-			"since the uTLS path cannot carry the client certificate this protocol needs")
-	}
-
 	// With tcpmasks the FinalMask dials and wraps the connection itself.
 	conn, err := h.streamSettings.FinalMask.DialTCP(ctx, h.endpoint)
 	if err != nil {
 		return nil, errors.New("masque: failed to reach ", h.endpoint).Base(err)
 	}
 
-	tlsConn := gotls.Client(conn, tlsConfig)
+	fingerprint := h.fingerprint()
+	if fingerprint == "" {
+		tlsConn := gotls.Client(conn, tlsConfig)
+		if err := tlsConn.HandshakeContext(ctx); err != nil {
+			conn.Close()
+			return nil, errors.New("masque: the TLS handshake with ", h.endpoint, " failed").Base(err)
+		}
+		return tlsConn, nil
+	}
+
+	id := xtls.GetFingerprint(fingerprint)
+	if id == nil {
+		conn.Close()
+		return nil, errors.New(`masque: unknown "fingerprint": `, fingerprint)
+	}
+	tlsConn := xtls.UClient(conn, tlsConfig, id).(*xtls.UConn)
 	if err := tlsConn.HandshakeContext(ctx); err != nil {
 		conn.Close()
-		return nil, errors.New("masque: the TLS handshake with ", h.endpoint, " failed").Base(err)
+		return nil, errors.New("masque: the TLS handshake with ", h.endpoint, " as ", fingerprint, " failed").Base(err)
+	}
+	// A fingerprint brings its own ALPN, which may offer more than h2. The edge
+	// is known to answer with none at all.
+	if got := tlsConn.NegotiatedProtocol(); got != "" && got != h.alpn() {
+		conn.Close()
+		return nil, errors.New("masque: ", h.endpoint, " picked ", got, " instead of ", h.alpn())
 	}
 	return tlsConn, nil
+}
+
+// fingerprint is the ClientHello that streamSettings asks for, or empty for Go's
+// own. Unlike on the other transports, that is also what leaving it out means.
+func (h *Handler) fingerprint() string {
+	if h.streamSettings == nil {
+		return ""
+	}
+	settings := xtls.ConfigFromStreamSettings(h.streamSettings)
+	if settings == nil || settings.Fingerprint == "unsafe" {
+		return ""
+	}
+	return settings.Fingerprint
 }
 
 // connectAuthority is the :authority of an ordinary CONNECT, which names a host
