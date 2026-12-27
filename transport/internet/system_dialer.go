@@ -118,6 +118,13 @@ func (d *DefaultSystemDialer) Dial(ctx context.Context, src net.Address, dest ne
 			Dest:       destAddr,
 		}, nil
 	}
+	if reset := sockopt.GetTcpReset(); reset != nil {
+		conn, err := dialTCPReset(ctx, src, dest, sockopt)
+		if err == nil || reset.Strict || ctx.Err() != nil {
+			return conn, err
+		}
+		errors.LogWarningInner(ctx, err, "tcpReset: a usual connection to ", dest)
+	}
 	// Chrome defaults
 	keepAliveConfig := net.KeepAliveConfig{
 		Enable:   true,

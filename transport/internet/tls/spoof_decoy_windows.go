@@ -8,20 +8,9 @@ import (
 	"unsafe"
 
 	"github.com/GFW-knocker/Xray-core/common/errors"
+	"github.com/GFW-knocker/Xray-core/transport/internet"
 	"golang.org/x/sys/windows"
 )
-
-func ttlOption(ipv6 bool) (level, option int) {
-	if ipv6 {
-		return windows.IPPROTO_IPV6, windows.IPV6_UNICAST_HOPS
-	}
-	return windows.IPPROTO_IP, windows.IP_TTL
-}
-
-func setTTL(fd uintptr, ipv6 bool, ttl int) error {
-	level, option := ttlOption(ipv6)
-	return windows.SetsockoptInt(windows.Handle(fd), level, option, ttl)
-}
 
 // pendingSend is in memory of its own, because the system uses it until the send
 // completes.
@@ -61,7 +50,7 @@ func sendDecoy(raw syscall.RawConn, decoy, real []byte, ttl int, ipv6 bool, paus
 		}
 		return err
 	}
-	level, option := ttlOption(ipv6)
+	level, option := internet.TTLOption(ipv6)
 	var normal, buffer int
 	restore := func(s windows.Handle) error {
 		// a buffer that was set once no longer grows by itself
@@ -117,7 +106,7 @@ func sendDecoy(raw syscall.RawConn, decoy, real []byte, ttl int, ipv6 bool, paus
 		return false, errors.New("can't restore the TTL").Base(err)
 	}
 	if state, _ := windows.WaitForSingleObject(event, 0); state == windows.WAIT_OBJECT_0 {
-		return false, errors.New("the TTL ", ttl, " is too high")
+		return false, ttlTooHigh(ttl)
 	}
 	return false, nil
 }

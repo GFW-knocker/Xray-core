@@ -149,6 +149,25 @@ message SocketConfig {
   HappyEyeballsConfig happy_eyeballs = 22;
 
   repeated string trusted_x_forwarded_for = 23;
+
+  // GFW-knocker: numbered far from upstream's fields.
+  TcpReset tcp_reset = 100;
+}
+
+// GFW-knocker: "tcpReset" of "sockopt".
+message TcpReset {
+  // "ttl" or "seq"
+  string method = 1;
+
+  // Only for "ttl", 0 is auto.
+  uint32 ttl = 2;
+
+  // If true, a connection that can't be made this way fails instead of being made
+  // the usual way.
+  bool strict = 3;
+
+  // Seconds.
+  uint32 keep_alive = 4;
 }
 
 message HappyEyeballsConfig {

@@ -8,20 +8,9 @@ import (
 	"unsafe"
 
 	"github.com/GFW-knocker/Xray-core/common/errors"
+	"github.com/GFW-knocker/Xray-core/transport/internet"
 	"golang.org/x/sys/unix"
 )
-
-func ttlOption(ipv6 bool) (level, option int) {
-	if ipv6 {
-		return unix.IPPROTO_IPV6, unix.IPV6_UNICAST_HOPS
-	}
-	return unix.IPPROTO_IP, unix.IP_TTL
-}
-
-func setTTL(fd uintptr, ipv6 bool, ttl int) error {
-	level, option := ttlOption(ipv6)
-	return unix.SetsockoptInt(int(fd), level, option, ttl)
-}
 
 // sendDecoy sends decoy and real, which have the same length. fresh is true if
 // nothing was sent when it fails.
@@ -58,16 +47,16 @@ func sendDecoy(raw syscall.RawConn, decoy, real []byte, ttl int, ipv6 bool, paus
 	}
 	var normal int
 	if err := control(func(fd int) (err error) {
-		level, option := ttlOption(ipv6)
+		level, option := internet.TTLOption(ipv6)
 		if normal, err = unix.GetsockoptInt(fd, level, option); err != nil {
 			return err
 		}
-		return setTTL(uintptr(fd), ipv6, ttl)
+		return internet.SetTTL(uintptr(fd), ipv6, ttl)
 	}); err != nil {
 		return true, errors.New("can't set the TTL").Base(err)
 	}
 	restore := func() error {
-		return control(func(fd int) error { return setTTL(uintptr(fd), ipv6, normal) })
+		return control(func(fd int) error { return internet.SetTTL(uintptr(fd), ipv6, normal) })
 	}
 
 	sent := 0
@@ -117,7 +106,7 @@ func sendDecoy(raw syscall.RawConn, decoy, real []byte, ttl int, ipv6 bool, paus
 	}
 	return false, control(func(fd int) error {
 		if info, err := unix.GetsockoptTCPInfo(fd, unix.IPPROTO_TCP, unix.TCP_INFO); err == nil && info.Unacked == 0 {
-			return errors.New("the TTL ", ttl, " is too high")
+			return ttlTooHigh(ttl)
 		}
 		return nil
 	})

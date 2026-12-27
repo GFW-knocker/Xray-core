@@ -2,11 +2,14 @@ package tls
 
 import (
 	"encoding/binary"
+	goerrors "errors"
 	"slices"
+	"strconv"
 
 	"github.com/GFW-knocker/Xray-core/common/dice"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
+	"github.com/GFW-knocker/Xray-core/transport/internet"
 	utls "github.com/refraction-networking/utls"
 )
 
@@ -37,15 +40,40 @@ func (p *decoyPlan) send(c *spoofConn, b []byte) (fresh bool, err error) {
 	b = splitRecord(b, p.cuts[:]...)
 	first := len(p.decoy)
 	if fresh, err := sendDecoyBytes(c.raw, p.decoy, b[:first], p.ttl, c.isIPv6(), c.pause); err != nil {
+		var high ttlTooHigh
+		if goerrors.As(err, &high) {
+			c.hops().Reached(int(high))
+		}
 		return fresh, err
 	}
 	_, err = c.Conn.Write(b[first:])
 	return false, err
 }
 
+// ttlTooHigh is the TTL of a decoy that got to the server.
+type ttlTooHigh int
+
+func (t ttlTooHigh) Error() string { return "the TTL " + strconv.Itoa(int(t)) + " is too high" }
+
 func (c *spoofConn) isIPv6() bool {
 	addr, ok := c.RemoteAddr().(*net.TCPAddr)
 	return ok && addr.IP.To4() == nil
+}
+
+// hops is for a *net.TCPConn, which SpoofSNI made sure of.
+func (c *spoofConn) hops() *internet.Hops {
+	var src net.IP
+	if addr, ok := c.LocalAddr().(*net.TCPAddr); ok {
+		src = addr.IP
+	}
+	return internet.HopsTo(src, c.RemoteAddr().(*net.TCPAddr), c.sockopt)
+}
+
+// failed is for a handshake that failed.
+func (c *spoofConn) failed() {
+	if c.opt.Method == SpoofDecoy && c.opt.Ttl == 0 {
+		c.hops().Renew()
+	}
 }
 
 // planDecoy may rebuild the ClientHello of u.
@@ -68,7 +96,7 @@ func (c *spoofConn) planDecoy(u *utls.UConn) (*decoyPlan, error) {
 	}
 	plan.ttl = int(c.opt.Ttl)
 	if plan.ttl == 0 {
-		hops, err := c.hops()
+		hops, err := c.hops().Get(c.ctx)
 		if err != nil {
 			return nil, err
 		}

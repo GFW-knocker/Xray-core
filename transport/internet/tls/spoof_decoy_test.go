@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"slices"
-	"sync/atomic"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -141,38 +141,18 @@ func TestSpoofDecoyTooFewHops(t *testing.T) {
 	}
 }
 
-func TestSpoofSearchHops(t *testing.T) {
-	const rtt = 40 * time.Millisecond
-	for distance := 1; distance <= 32; distance++ {
-		for _, lose := range []int{0, 1} { // of the probes that would be the lowest of the first round
-			t.Run("", func(t *testing.T) {
-				t.Parallel()
-				var lost atomic.Int32
-				probes := atomic.Int32{}
-				got, err := searchHops(context.Background(), func(ctx context.Context, ttl int) bool {
-					probes.Add(1)
-					if ttl < distance || ttl == (distance+1)/2*2 && lost.Add(1) <= int32(lose) {
-						<-ctx.Done()
-						return false
-					}
-					time.Sleep(rtt)
-					return true
-				})
-				switch {
-				case distance < minHops-1 || distance > maxHops:
-					if lose == 0 && err == nil {
-						t.Error(distance, ": should fail, got ", got)
-					}
-				case lose == 0 && distance >= minHops && got != distance:
-					t.Error(distance, ": got ", got, " ", err)
-				case lose == 1 && err == nil && (got < distance || got > distance+2):
-					t.Error(distance, " with a loss: got ", got)
-				}
-				if probes.Load() > 18 {
-					t.Error("probes: ", probes.Load())
-				}
-			})
-		}
+func TestSpoofDecoyTooHigh(t *testing.T) {
+	captureDecoys(t)
+	sendDecoyBytes = func(_ syscall.RawConn, _, _ []byte, ttl int, _ bool, _ func() error) (bool, error) {
+		return false, ttlTooHigh(ttl)
+	}
+	client, server := pair(t)
+	config := decoyConfig(true)
+	conn, err := config.SpoofSNI(context.Background(), client, nil)
+	common.Must(err)
+	u := UClient(conn, config.GetTLSConfig(), &utls.HelloFirefox_Auto).(*UConn)
+	if err := echo(t, u, u.HandshakeContext, tlsServer(server, make(chan string, 1))); !strings.Contains(err.Error(), "the TTL 9 is too high") {
+		t.Error(err)
 	}
 }
 
