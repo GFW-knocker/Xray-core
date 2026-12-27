@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -36,6 +37,11 @@ type h2Edge struct {
 	stacks   chan *stack.Stack
 	requests chan connectRequest
 	hellos   chan *gotls.ClientHelloInfo
+
+	conns     atomic.Int32 // accepted so far
+	refuse    atomic.Int32 // how many of the first ones to refuse
+	refuseTLS atomic.Bool  // during the handshake rather than with status
+	status    atomic.Int32
 }
 
 // connectRequest is what the edge saw, so a test can assert the shape of the
@@ -93,6 +99,10 @@ func startH2Edge(t *testing.T) *h2Edge {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodConnect {
 			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if edge.conns.Load() <= edge.refuse.Load() {
+			w.WriteHeader(int(edge.status.Load()))
 			return
 		}
 		select {
@@ -161,7 +171,14 @@ func startH2Edge(t *testing.T) *h2Edge {
 			if err != nil {
 				return
 			}
+			refused := edge.conns.Add(1) <= edge.refuse.Load()
 			go func() {
+				if refused && edge.refuseTLS.Load() {
+					conn.Read(make([]byte, 4096))
+					conn.Write([]byte{21, 3, 3, 0, 2, 2, 40}) // the alert handshake_failure
+					conn.Close()
+					return
+				}
 				tlsConn := gotls.Server(conn, tlsConfig)
 				if err := tlsConn.Handshake(); err != nil {
 					conn.Close()
@@ -379,6 +396,80 @@ func TestH2TunnelWithSniSpoof(t *testing.T) {
 				t.Errorf("the edge saw the ALPN %q, want %q", hello.SupportedProtos, want)
 			}
 		})
+	}
+}
+
+func TestH2TriesAnotherConnection(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		refuse      int32
+		status      int32 // 0 to refuse the handshake
+		fingerprint string
+		wantConns   int32
+		wantErr     string
+	}{
+		{name: "none refused", wantConns: 1},
+		{name: "400 twice", refuse: 2, status: 400, wantConns: 3},
+		{name: "400 until the last", refuse: h2Tries - 1, status: 400, wantConns: h2Tries},
+		{name: "always 400", refuse: 100, status: 400, wantConns: h2Tries, wantErr: "400 Bad Request"},
+		{name: "403 is final", refuse: 1, status: 403, wantConns: 1, wantErr: "403 Forbidden"},
+		{name: "handshake twice", refuse: 2, wantConns: 3},
+		{name: "handshake twice with a fingerprint", refuse: 2, fingerprint: "chrome", wantConns: 3},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			edge := startH2Edge(t)
+			edge.refuse.Store(c.refuse)
+			edge.status.Store(c.status)
+			edge.refuseTLS.Store(c.status == 0)
+			handler := handlerForH2Edge(t, edge, &internet.MemoryStreamConfig{
+				SecuritySettings: &xtls.Config{ServerName: "edge.example.com", Fingerprint: c.fingerprint},
+			})
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+
+			tunnel, err := handler.startTunnel(ctx)
+			if err == nil {
+				defer tunnel.Close()
+			}
+			if c.wantErr == "" && err != nil {
+				t.Fatalf("startTunnel: %v", err)
+			}
+			if c.wantErr != "" && (err == nil || !strings.Contains(err.Error(), c.wantErr)) {
+				t.Fatalf("error is %v, want it to say %q", err, c.wantErr)
+			}
+			if got := edge.conns.Load(); got != c.wantConns {
+				t.Errorf("%d connections, want %d", got, c.wantConns)
+			}
+		})
+	}
+}
+
+// Connections that wait for the tunnel dial one after another, so an address
+// without the service must not cost each of them all the tries.
+func TestH2DoesNotInsist(t *testing.T) {
+	edge := startH2Edge(t)
+	edge.refuse.Store(h2Tries + 1)
+	edge.status.Store(http.StatusBadRequest)
+	handler := handlerForH2Edge(t, edge, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	for _, want := range []int32{h2Tries, h2Tries + 1} {
+		if tunnel, err := handler.startTunnel(ctx); err == nil {
+			tunnel.Close()
+			t.Fatal("the tunnel came up")
+		}
+		if got := edge.conns.Load(); got != want {
+			t.Fatalf("%d connections, want %d", got, want)
+		}
+	}
+	tunnel, err := handler.startTunnel(ctx)
+	if err != nil {
+		t.Fatalf("startTunnel: %v", err)
+	}
+	tunnel.Close()
+	if handler.noService {
+		t.Error("a tunnel came up, but the next dial would not try again")
 	}
 }
 

@@ -62,6 +62,9 @@ type Handler struct {
 	// open a tunnel. Close deliberately never takes it: a dial can block for a
 	// very long time, and shutting down must not wait for one.
 	dialMu sync.Mutex
+	// noService is whether the last h2 dial met only machines without MASQUE.
+	// It is guarded by dialMu.
+	noService bool
 
 	// done is closed by Close, and every dial derives its context from it, so a
 	// dial still waiting on an address that will never answer is abandoned

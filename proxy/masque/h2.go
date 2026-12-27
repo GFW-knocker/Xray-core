@@ -3,9 +3,11 @@ package masque
 import (
 	"context"
 	gotls "crypto/tls"
+	goerrors "errors"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 
 	"github.com/GFW-knocker/Xray-core/common/errors"
@@ -165,8 +167,49 @@ func newH2ConnectRequest(ctx context.Context, authority, protocol string, body i
 	return request.WithContext(ctx)
 }
 
+// h2Tries is how many connections one dial may open.
+const h2Tries = 6
+
+// errNoService is for a machine of the edge that doesn't serve MASQUE.
+var errNoService = errors.New("this part of the edge may not serve MASQUE")
+
 // dialH2 brings up the tunnel over HTTP/2.
+//
+// Behind one address of the edge are machines with and without the service, about
+// a quarter without it when this was measured. Those refuse every request on a
+// connection, but the next connection may well get to another machine.
 func (h *Handler) dialH2(ctx context.Context) (*h2Tunnel, error) {
+	tries := h2Tries
+	if h.noService {
+		// The address may not have the service at all, so don't insist.
+		tries = 1
+	}
+	for try := 1; ; try++ {
+		tunnel, err := h.tryH2(ctx)
+		if err == nil {
+			h.noService = false
+			return tunnel, nil
+		}
+		if !goerrors.Is(err, errNoService) || ctx.Err() != nil {
+			return nil, err
+		}
+		if try >= tries {
+			h.noService = true
+			return nil, err
+		}
+		errors.LogInfoInner(ctx, err, "masque: trying another connection")
+	}
+}
+
+// refusedHandshake reports whether the other side ended a handshake with the alert
+// that a machine without the service sends for a name it has no certificate for.
+// Neither TLS library exports a type for it.
+func refusedHandshake(err error) bool {
+	return strings.Contains(err.Error(), "remote error: tls: handshake failure")
+}
+
+// tryH2 is one attempt of dialH2, on a connection of its own.
+func (h *Handler) tryH2(ctx context.Context) (*h2Tunnel, error) {
 	if h.conf.Authority == "" {
 		return nil, errors.New(`masque: "authority" is required to open a tunnel`)
 	}
@@ -176,6 +219,9 @@ func (h *Handler) dialH2(ctx context.Context) (*h2Tunnel, error) {
 
 	conn, err := h.dialTLSConn(ctx)
 	if err != nil {
+		if refusedHandshake(err) {
+			err = errors.New(err).Base(errNoService)
+		}
 		return nil, err
 	}
 
@@ -216,7 +262,11 @@ func (h *Handler) dialH2(ctx context.Context) (*h2Tunnel, error) {
 	if response.StatusCode < 200 || response.StatusCode > 299 {
 		response.Body.Close()
 		tunnel.Close()
-		return nil, errors.New("masque: the edge refused the tunnel with ", response.Status)
+		err := errors.New("masque: the edge refused the tunnel with ", response.Status)
+		if response.StatusCode == http.StatusBadRequest {
+			err = err.Base(errNoService)
+		}
+		return nil, err
 	}
 	tunnel.receive = response.Body
 
