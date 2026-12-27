@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build !linux && !windows
 
 package internet
 
@@ -9,7 +9,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/net"
 )
 
-func resetSupported() error { return errors.New("it needs Linux or Android") }
+func resetSupported() error { return errors.New("it needs Linux, Android or Windows") }
 
 func (r *resetRoute) find(*SocketConfig) error { return errResetSystem }
 
