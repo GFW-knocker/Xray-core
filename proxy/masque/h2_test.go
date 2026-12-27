@@ -324,6 +324,64 @@ func TestH2TunnelWithAFingerprint(t *testing.T) {
 	}
 }
 
+// With "strict", a tunnel that comes up is one that used it.
+func TestH2TunnelWithSniSpoof(t *testing.T) {
+	const real = "edge.example.com"
+	ghost := func(strict bool) *xtls.SniSpoof {
+		return &xtls.SniSpoof{Method: xtls.SpoofGhost, Sni: []string{"shown.example.org"}, Strict: strict, DelayMin: 10, DelayMax: 10}
+	}
+	// It can't measure how far away the loopback is.
+	decoy := func(strict bool) *xtls.SniSpoof {
+		return &xtls.SniSpoof{Method: xtls.SpoofDecoy, Sni: []string{"shown.example.org"}, Strict: strict, DelayMin: 10, DelayMax: 10, Margin: 2}
+	}
+
+	for _, c := range []struct {
+		name        string
+		fingerprint string
+		spoof       *xtls.SniSpoof
+		wantErr     string
+	}{
+		{name: "ghost", spoof: ghost(true)},
+		{name: "ghost as firefox", fingerprint: "firefox", spoof: ghost(true)},
+		{name: "decoy that can't be used", spoof: decoy(false)},
+		{name: "strict decoy that can't be used", spoof: decoy(true), wantErr: "strict, not connecting"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			edge := startH2Edge(t)
+			handler := handlerForH2Edge(t, edge, &internet.MemoryStreamConfig{
+				SecuritySettings: &xtls.Config{ServerName: real, Fingerprint: c.fingerprint, SniSpoof: c.spoof},
+			})
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+
+			tunnel, err := handler.startTunnel(ctx)
+			if c.wantErr != "" {
+				if err == nil {
+					tunnel.Close()
+					t.Fatal("the tunnel came up")
+				}
+				if !strings.Contains(err.Error(), c.wantErr) {
+					t.Errorf("error is %q, want it to say %q", err, c.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("startTunnel: %v", err)
+			}
+			defer tunnel.Close()
+
+			hello := <-edge.hellos
+			if hello.ServerName != real {
+				t.Errorf("the edge saw the name %q, want %q", hello.ServerName, real)
+			}
+			// It needs a fingerprint, so there is one even if none is set.
+			if want := []string{"h2", "http/1.1"}; !slices.Equal(hello.SupportedProtos, want) {
+				t.Errorf("the edge saw the ALPN %q, want %q", hello.SupportedProtos, want)
+			}
+		})
+	}
+}
+
 // A fingerprint must not get around the pin.
 func TestH2FingerprintStillChecksThePin(t *testing.T) {
 	edge := startH2Edge(t)

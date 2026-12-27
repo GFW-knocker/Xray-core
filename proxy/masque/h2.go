@@ -82,6 +82,10 @@ func (h *Handler) dialTLSConn(ctx context.Context) (net.Conn, error) {
 		conn.Close()
 		return nil, errors.New(`masque: unknown "fingerprint": `, fingerprint)
 	}
+	// It closes the connection when it fails.
+	if conn, err = h.tlsSettings().SpoofSNI(ctx, conn, h.streamSettings.SocketSettings); err != nil {
+		return nil, errors.New("masque: failed to reach ", h.endpoint).Base(err)
+	}
 	tlsConn := xtls.UClient(conn, tlsConfig, id).(*xtls.UConn)
 	if err := tlsConn.HandshakeContext(ctx); err != nil {
 		conn.Close()
@@ -96,15 +100,24 @@ func (h *Handler) dialTLSConn(ctx context.Context) (net.Conn, error) {
 	return tlsConn, nil
 }
 
-// fingerprint is the ClientHello that streamSettings asks for, or empty for Go's
-// own. Unlike on the other transports, that is also what leaving it out means.
-func (h *Handler) fingerprint() string {
+// tlsSettings is what streamSettings has for TLS, or nil.
+func (h *Handler) tlsSettings() *xtls.Config {
 	if h.streamSettings == nil {
-		return ""
+		return nil
 	}
-	settings := xtls.ConfigFromStreamSettings(h.streamSettings)
-	if settings == nil || settings.Fingerprint == "unsafe" {
+	return xtls.ConfigFromStreamSettings(h.streamSettings)
+}
+
+// fingerprint is the ClientHello that streamSettings asks for, or empty for Go's
+// own. Unlike on the other transports, that is also what leaving it out means,
+// except with "sniSpoof", which can't work with Go's.
+func (h *Handler) fingerprint() string {
+	settings := h.tlsSettings()
+	switch {
+	case settings == nil || settings.Fingerprint == "unsafe":
 		return ""
+	case settings.Fingerprint == "" && settings.SniSpoof != nil:
+		return "chrome"
 	}
 	return settings.Fingerprint
 }
