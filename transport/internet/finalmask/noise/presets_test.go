@@ -4,6 +4,8 @@ import (
 	"encoding/hex"
 	"sync/atomic"
 	"testing"
+
+	"github.com/pion/stun/v3"
 )
 
 func TestQuicInitPacket(t *testing.T) {
@@ -89,6 +91,7 @@ func TestGeneratorsRerollPerCall(t *testing.T) {
 	}{
 		{GenQUIC, [2]int{6, 14}},
 		{GenQUICInit, [2]int{6, 14}},
+		{GenSTUN, [2]int{8, 20}}, // the transaction ID
 	} {
 		t.Run(tc.gen, func(t *testing.T) {
 			seen := map[string]bool{}
@@ -98,14 +101,14 @@ func TestGeneratorsRerollPerCall(t *testing.T) {
 				seen[hex.EncodeToString(p[tc.dcid[0]:tc.dcid[1]])] = true
 			}
 			if len(seen) != n {
-				t.Errorf("%d distinct connection IDs over %d packets, want all distinct", len(seen), n)
+				t.Errorf("%d distinct IDs over %d packets, want all distinct", len(seen), n)
 			}
 		})
 	}
 }
 
 func TestIsGenerator(t *testing.T) {
-	for _, name := range []string{GenQUIC, GenQUICv1, GenQUICInit} {
+	for _, name := range []string{GenQUIC, GenQUICv1, GenQUICInit, GenSTUN} {
 		if !IsGenerator(name) {
 			t.Errorf("IsGenerator(%q) = false, want true", name)
 		}
@@ -121,8 +124,10 @@ func TestIsGenerator(t *testing.T) {
 			t.Errorf("generate(%q) returned a packet, want nil", name)
 		}
 	}
-	if !IsFixedSize(GenQUICInit) {
-		t.Error("IsFixedSize(quicinit) = false, want true")
+	for _, name := range []string{GenQUICInit, GenSTUN} {
+		if !IsFixedSize(name) {
+			t.Errorf("IsFixedSize(%q) = false, want true", name)
+		}
 	}
 	for _, name := range []string{GenQUIC, GenQUICv1, ""} {
 		if IsFixedSize(name) {
@@ -184,6 +189,13 @@ func TestItemDatagram(t *testing.T) {
 		}
 		if got := hex.EncodeToString(buf[1:5]); got != "6b3343cf" {
 			t.Errorf("version = %s, want 6b3343cf", got)
+		}
+	})
+
+	t.Run("stun", func(t *testing.T) {
+		buf, ok := (&Item{Gen: GenSTUN}).datagram(new(atomic.Uint32))
+		if !ok || !stun.IsMessage(buf) {
+			t.Fatalf("ok = %v, want a STUN message, got %x", ok, buf)
 		}
 	})
 

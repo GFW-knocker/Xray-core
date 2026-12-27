@@ -117,7 +117,7 @@ func NewClient(ctx context.Context, conf *DeviceConfig) (*Handler, error) {
 	var Wheader []byte = nil
 	Wnoise := conf.Wnoise
 
-	if (Wnoise != "") && (Wnoise != "none") && (Wnoise != "quic") && (Wnoise != "quicv1") && (Wnoise != "quicinit") && (Wnoise != "random") {
+	if (Wnoise != "") && (Wnoise != "none") && (Wnoise != "quic") && (Wnoise != "quicv1") && (Wnoise != "quicinit") && (Wnoise != "stun") && (Wnoise != "random") {
 		if len(Wnoise)%2 != 0 {
 			Wnoise = Wnoise + "0"
 		}

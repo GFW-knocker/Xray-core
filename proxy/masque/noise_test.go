@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/GFW-knocker/Xray-core/common/net"
+	"github.com/pion/stun/v3"
 )
 
 // recordingPacketConn keeps every datagram written to it, so a test can look at
@@ -177,6 +178,24 @@ func TestNoiseIgnoresThePayloadSizeForQUICInit(t *testing.T) {
 	}
 	if len(packets[0]) != quicInitSize {
 		t.Errorf("datagram is %d bytes, want exactly %d with no payload appended", len(packets[0]), quicInitSize)
+	}
+}
+
+// The same goes for stun, which states its own length.
+func TestNoiseSendsWholeSTUNRequests(t *testing.T) {
+	packets := burstFor(t, &Config{
+		Wnoise: "STUN", Wnoisecount: "3", Wnoisedelay: "0", Wpayloadsize: "100",
+	})
+	if len(packets) != 3 {
+		t.Fatalf("sent %d datagrams, want 3", len(packets))
+	}
+	for i, packet := range packets {
+		if err := stun.Decode(packet, stun.New()); err != nil {
+			t.Errorf("datagram %d is no STUN message: %v", i, err)
+		}
+	}
+	if string(packets[0]) == string(packets[1]) {
+		t.Error("the datagrams are the same")
 	}
 }
 

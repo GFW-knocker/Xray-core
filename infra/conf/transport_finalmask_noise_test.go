@@ -30,20 +30,24 @@ func TestNoiseGenBuild(t *testing.T) {
 		"noise": [
 			{ "gen": "quicinit", "delay": 5 },
 			{ "gen": "quic", "rand": "5-10" },
-			{ "gen": "quicv1" }
+			{ "gen": "quicv1" },
+			{ "gen": "stun" }
 		]
 	}`)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
-	if len(config.Items) != 3 {
-		t.Fatalf("got %d items, want 3", len(config.Items))
+	if len(config.Items) != 4 {
+		t.Fatalf("got %d items, want 4", len(config.Items))
 	}
 	if config.Items[0].Gen != noise.GenQUICInit || config.Items[0].DelayMin != 5 {
 		t.Errorf("item 0 = %+v", config.Items[0])
 	}
 	if config.Items[1].Gen != noise.GenQUIC || config.Items[1].RandMin != 5 || config.Items[1].RandMax != 10 {
 		t.Errorf("item 1 = %+v", config.Items[1])
+	}
+	if config.Items[3].Gen != noise.GenSTUN {
+		t.Errorf("item 3 = %+v, want stun", config.Items[3])
 	}
 	if config.Items[2].Gen != noise.GenQUICv1 {
 		t.Errorf("item 2 = %+v", config.Items[2])
@@ -77,6 +81,11 @@ func TestNoiseGenRejections(t *testing.T) {
 			// it destroys the property, so it must not be accepted quietly.
 			"quicinit with rand",
 			`{"noise": [{"gen": "quicinit", "rand": "5-10"}]}`,
+			"fixed size",
+		},
+		{
+			"stun with rand",
+			`{"noise": [{"gen": "stun", "rand": "5-10"}]}`,
 			"fixed size",
 		},
 	} {

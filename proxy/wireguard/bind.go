@@ -12,6 +12,7 @@ import (
 
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/errors"
+	"github.com/GFW-knocker/Xray-core/common/protocol/stun"
 	"github.com/GFW-knocker/wireguard/conn"
 )
 
@@ -184,7 +185,14 @@ func (b *bind) BatchSize() int {
 // --------- GFW knocker -----------------------
 // Required by the conn.Bind interface in github.com/GFW-knocker/wireguard.
 
+// It is called for each burst of noise.
 func (b *bind) Get_extra_data() (string, []byte, int, int, int, int, int, int) {
+	if b.Wnoise == "stun" {
+		// A complete message without a payload after it. The library doesn't know the
+		// name, and sends the header as it is. More than one in a burst are the same,
+		// as when a request is repeated.
+		return b.Wnoise, stun.BindingRequest(), b.WnoisecountFrom, b.WnoisecountTo, b.WnoisedelayFrom, b.WnoisedelayTo, 0, 0
+	}
 	return b.Wnoise, b.Wheader, b.WnoisecountFrom, b.WnoisecountTo, b.WnoisedelayFrom, b.WnoisedelayTo, b.WpayloadsizeFrom, b.WpayloadsizeTo
 }
 

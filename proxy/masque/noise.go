@@ -26,6 +26,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/crypto"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
+	"github.com/GFW-knocker/Xray-core/common/protocol/stun"
 )
 
 // Generator names accepted by "wnoise", matching the WireGuard outbound.
@@ -35,6 +36,7 @@ const (
 	NoiseQUIC     = "quic"     // QUIC v2 long header, RFC 9369
 	NoiseQUICv1   = "quicv1"   // QUIC v1 long header, RFC 9000
 	NoiseQUICInit = "quicinit" // a complete, conformant v2 client Initial
+	NoiseSTUN     = "stun"     // a complete STUN binding request, RFC 8489
 )
 
 // Defaults, again the WireGuard outbound's: one or two datagrams, five to ten
@@ -100,7 +102,7 @@ func parseNoise(conf *Config) *noiseConfig {
 	}
 
 	switch c.gen {
-	case "", NoiseNone, NoiseRandom, NoiseQUIC, NoiseQUICv1, NoiseQUICInit:
+	case "", NoiseNone, NoiseRandom, NoiseQUIC, NoiseQUICv1, NoiseQUICInit, NoiseSTUN:
 	default:
 		// A hex literal. Odd length is padded and anything past the cap is
 		// dropped, both to match the WireGuard outbound exactly.
@@ -167,6 +169,9 @@ func (c *noiseConfig) datagram() []byte {
 		// Complete and self-sized. Appending a payload would destroy the one
 		// property it exists for, so the payload is skipped for this generator.
 		return quicInitPacket()
+	case NoiseSTUN:
+		// Complete too, and it states its own length.
+		return stun.BindingRequest()
 	case NoiseQUIC:
 		head = quicHeader(quicVersion2)
 	case NoiseQUICv1:

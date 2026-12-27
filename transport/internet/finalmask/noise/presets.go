@@ -18,12 +18,14 @@ import (
 	"crypto/rand"
 
 	"github.com/GFW-knocker/Xray-core/common/crypto"
+	"github.com/GFW-knocker/Xray-core/common/protocol/stun"
 )
 
 const (
 	GenQUIC     = "quic"     // QUIC v2, RFC 9369
 	GenQUICv1   = "quicv1"   // QUIC v1, RFC 9000
 	GenQUICInit = "quicinit" // a structurally valid v2 client Initial
+	GenSTUN     = "stun"     // a STUN binding request, RFC 8489
 )
 
 // quicInitSize is the length of a "quicinit" datagram. RFC 9000 14.1 requires a
@@ -47,18 +49,18 @@ var (
 // exactly like noise that did not help.
 func IsGenerator(name string) bool {
 	switch name {
-	case GenQUIC, GenQUICv1, GenQUICInit:
+	case GenQUIC, GenQUICv1, GenQUICInit, GenSTUN:
 		return true
 	default:
 		return false
 	}
 }
 
-// IsFixedSize reports whether a generator produces a whole datagram whose
-// length is itself what makes it work, so that appending a "rand" payload would
-// destroy the property it exists for.
+// IsFixedSize reports whether a generator produces a whole datagram, so that
+// appending a "rand" payload would destroy the property it exists for: the length
+// of "quicinit" is itself what makes it work, and "stun" states its own.
 func IsFixedSize(name string) bool {
-	return name == GenQUICInit
+	return name == GenQUICInit || name == GenSTUN
 }
 
 // generate builds one datagram for the named generator, re-rolled per call.
@@ -74,6 +76,8 @@ func generate(name string) []byte {
 		return quicHeader(quicVersion1)
 	case GenQUICInit:
 		return quicInitPacket()
+	case GenSTUN:
+		return stun.BindingRequest()
 	default:
 		return nil
 	}
