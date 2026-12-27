@@ -113,6 +113,7 @@ type DeviceConfig struct {
 	Wnoisedelay   string                 `protobuf:"bytes,12,opt,name=wnoisedelay,proto3" json:"wnoisedelay,omitempty"`
 	Wpayloadsize  string                 `protobuf:"bytes,13,opt,name=wpayloadsize,proto3" json:"wpayloadsize,omitempty"`
 	DNS           []string               `protobuf:"bytes,14,rep,name=DNS,proto3" json:"DNS,omitempty"`
+	Wrotation     int32                  `protobuf:"varint,15,opt,name=wrotation,proto3" json:"wrotation,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -238,6 +239,13 @@ func (x *DeviceConfig) GetDNS() []string {
 	return nil
 }
 
+func (x *DeviceConfig) GetWrotation() int32 {
+	if x != nil {
+		return x.Wrotation
+	}
+	return 0
+}
+
 var File_proxy_wireguard_config_proto protoreflect.FileDescriptor
 
 const file_proxy_wireguard_config_proto_rawDesc = "" +
@@ -252,7 +260,7 @@ const file_proxy_wireguard_config_proto_rawDesc = "" +
 	"\n" +
 	"keep_alive\x18\x04 \x01(\tR\tkeepAlive\x12\x1f\n" +
 	"\vallowed_ips\x18\x05 \x03(\tR\n" +
-	"allowedIps\"\xb4\x03\n" +
+	"allowedIps\"\xd2\x03\n" +
 	"\fDeviceConfig\x12\x1d\n" +
 	"\n" +
 	"secret_key\x18\x01 \x01(\tR\tsecretKey\x12\x1a\n" +
@@ -268,7 +276,8 @@ const file_proxy_wireguard_config_proto_rawDesc = "" +
 	"\vwnoisecount\x18\v \x01(\tR\vwnoisecount\x12 \n" +
 	"\vwnoisedelay\x18\f \x01(\tR\vwnoisedelay\x12\"\n" +
 	"\fwpayloadsize\x18\r \x01(\tR\fwpayloadsize\x12\x10\n" +
-	"\x03DNS\x18\x0e \x03(\tR\x03DNSBe\n" +
+	"\x03DNS\x18\x0e \x03(\tR\x03DNS\x12\x1c\n" +
+	"\twrotation\x18\x0f \x01(\x05R\twrotationBe\n" +
 	"\x18com.xray.proxy.wireguardP\x01Z0github.com/GFW-knocker/Xray-core/proxy/wireguard\xaa\x02\x14Xray.Proxy.WireGuardb\x06proto3"
 
 var (

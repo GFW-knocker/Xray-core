@@ -262,7 +262,28 @@ func NewClient(ctx context.Context, conf *DeviceConfig) (*Handler, error) {
 		}
 		return pktConn, nil
 	}
-	dev := device.NewDevice(blockup, bind, logger)
+	var dev *device.Device
+	if conf.Wrotation > 0 {
+		var key device.NoisePublicKey
+		if err := key.FromHex(conf.Peers[0].PublicKey); err != nil {
+			return nil, errors.New("invalid peer public key").Base(err)
+		}
+		listen := bind.listenFunc
+		bind.listenFunc = func(dialCtx context.Context) (net.PacketConn, error) {
+			// later ports are opened after the triggering request, with its metadata
+			dialCtx, cancel := context.WithCancel(context.WithoutCancel(dialCtx))
+			context.AfterFunc(ctx, cancel)
+			return newRotator(int(conf.Wrotation), func() (net.PacketConn, error) {
+				return listen(dialCtx)
+			}, func() {
+				if peer := dev.LookupPeer(key); peer != nil {
+					peer.ExpireCurrentKeypairs()
+					peer.SendHandshakeInitiation(false)
+				}
+			})
+		}
+	}
+	dev = device.NewDevice(blockup, bind, logger)
 	bind.setDownFunc(dev.Down)
 	var cfg strings.Builder
 	cfg.WriteString("private_key=" + conf.SecretKey + "\n")

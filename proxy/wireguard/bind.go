@@ -212,6 +212,14 @@ func (b *bind) Send_without_modify(bufs [][]byte, ep conn.Endpoint) (err error) 
 		return conn.ErrWrongEndpointType
 	}
 
+	if r, ok := c.(*rotator); ok {
+		// goes out with the next handshake, on its port
+		for i := range bufs {
+			r.holdNoise(bufs[i], b.WnoisecountTo)
+		}
+		return nil
+	}
+
 	for i := range bufs {
 		_, err = c.WriteTo(bufs[i], net.UDPAddrFromAddrPort(nend.AddrPort))
 		if err != nil {

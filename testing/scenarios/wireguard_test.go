@@ -34,6 +34,15 @@ func wireguardPublicKey(private string) string {
 
 func TestWireguard(t *testing.T) {
 	t.Parallel()
+	testWireguard(t, 0)
+}
+
+func TestWireguardRotation(t *testing.T) {
+	t.Parallel()
+	testWireguard(t, 9)
+}
+
+func testWireguard(t *testing.T, wrotation int32) {
 	tcpServer := tcp.Server{
 		MsgProcessor: xor,
 	}
@@ -143,6 +152,7 @@ func TestWireguard(t *testing.T) {
 					Endpoint:    []string{"10.0.0.2", "fd00::2"},
 					Mtu:         1420,
 					SecretKey:   clientPrivate,
+					Wrotation:   wrotation,
 					Peers: []*wireguard.PeerConfig{{
 						Endpoint:   "127.0.0.1:" + serverPort.String(),
 						PublicKey:  wireguardPublicKey(serverPrivate),

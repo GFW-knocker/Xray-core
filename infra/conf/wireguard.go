@@ -70,6 +70,7 @@ type WireGuardConfig struct {
 	Wnoisecount  string                 `json:"wnoisecount"`
 	Wnoisedelay  string                 `json:"wnoisedelay"`
 	Wpayloadsize string                 `json:"wpayloadsize"`
+	Wrotation    int32                  `json:"wrotation"`
 	DNS          []string               `json:"remoteDNS"`
 }
 
@@ -80,6 +81,19 @@ func (c *WireGuardConfig) Build() (proto.Message, error) {
 	config.Wnoisecount = c.Wnoisecount
 	config.Wnoisedelay = c.Wnoisedelay
 	config.Wpayloadsize = c.Wpayloadsize
+
+	if c.Wrotation != 0 {
+		if c.Wrotation < 0 {
+			return nil, errors.New(`WireGuard: "wrotation" is a number of packets, and can't be `, c.Wrotation)
+		}
+		if !c.IsClient {
+			return nil, errors.New(`WireGuard: "wrotation" is only for outbounds`)
+		}
+		if len(c.Peers) != 1 {
+			return nil, errors.New(`WireGuard: "wrotation" needs exactly one peer`)
+		}
+	}
+	config.Wrotation = c.Wrotation
 
 	var err error
 	config.SecretKey, err = ParseWireGuardKey(c.SecretKey)
