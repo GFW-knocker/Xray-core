@@ -7,7 +7,7 @@ import (
 
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/transport/internet/hysteria"
-	"github.com/apernet/quic-go/quicvarint"
+	"github.com/GFW-knocker/quic-go/quicvarint"
 )
 
 const (

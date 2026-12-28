@@ -11,8 +11,8 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
-	"github.com/apernet/quic-go"
-	"github.com/apernet/quic-go/quicvarint"
+	"github.com/GFW-knocker/quic-go"
+	"github.com/GFW-knocker/quic-go/quicvarint"
 )
 
 type interConn struct {

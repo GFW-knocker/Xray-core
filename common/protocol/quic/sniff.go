@@ -11,7 +11,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/protocol"
 	ptls "github.com/GFW-knocker/Xray-core/common/protocol/tls"
-	"github.com/apernet/quic-go/quicvarint"
+	"github.com/GFW-knocker/quic-go/quicvarint"
 	"golang.org/x/crypto/hkdf"
 )
 

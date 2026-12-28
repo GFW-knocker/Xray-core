@@ -17,8 +17,8 @@ import (
 	"github.com/GFW-knocker/Xray-core/transport/internet/hysteria/congestion"
 	"github.com/GFW-knocker/Xray-core/transport/internet/hysteria/congestion/bbr"
 	"github.com/GFW-knocker/Xray-core/transport/internet/quicdial"
-	"github.com/apernet/quic-go"
-	"github.com/apernet/quic-go/http3"
+	"github.com/GFW-knocker/quic-go"
+	"github.com/GFW-knocker/quic-go/http3"
 )
 
 // h3Tunnel is one MASQUE tunnel riding HTTP/3. Packets travel as QUIC datagrams

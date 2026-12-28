@@ -3,11 +3,11 @@ module github.com/GFW-knocker/Xray-core
 go 1.27.5
 
 require (
+	// apernet/quic-go v0.65.1 (as in Xray v26.12.22) that accepts both key update labels
+	// of QUIC v2. Without that, v2 connections (quicdial prefers v2) to versions of the
+	// other kind, before or since v0.65, break after about 100 packets.
+	github.com/GFW-knocker/quic-go v0.65.1-mahsa-r2
 	github.com/GFW-knocker/wireguard v1.0.8
-	// Do not bump past v0.63 without a compatibility plan: later versions fix the
-	// QUIC v2 key update label, so v2 connections (quicdial prefers v2) between them
-	// and every release built with this one break after about 100 packets.
-	github.com/apernet/quic-go v0.63.1-0.20261004180939-a10df75c260c
 	github.com/bufbuild/protocompile v0.14.1
 	github.com/ghodss/yaml v1.0.1-0.20220118164431-d8423dcdf344
 	github.com/golang/mock v1.7.0-rc.1

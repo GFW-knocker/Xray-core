@@ -20,8 +20,8 @@ import (
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 	"github.com/GFW-knocker/Xray-core/transport/internet/hysteria/congestion"
 	"github.com/GFW-knocker/Xray-core/transport/internet/tls"
-	"github.com/apernet/quic-go"
-	"github.com/apernet/quic-go/http3"
+	"github.com/GFW-knocker/quic-go"
+	"github.com/GFW-knocker/quic-go/http3"
 )
 
 type DOHResolver struct {

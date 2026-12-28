@@ -23,9 +23,9 @@ import (
 	"github.com/GFW-knocker/Xray-core/transport/internet/hysteria/congestion"
 	"github.com/GFW-knocker/Xray-core/transport/internet/hysteria/congestion/bbr"
 	"github.com/GFW-knocker/Xray-core/transport/internet/tls"
-	"github.com/apernet/quic-go"
-	"github.com/apernet/quic-go/http3"
-	"github.com/apernet/quic-go/quicvarint"
+	"github.com/GFW-knocker/quic-go"
+	"github.com/GFW-knocker/quic-go/http3"
+	"github.com/GFW-knocker/quic-go/quicvarint"
 )
 
 type httpHandler struct {

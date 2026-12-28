@@ -33,8 +33,8 @@ import (
 	"github.com/GFW-knocker/Xray-core/transport/internet/hysteria/congestion"
 	"github.com/GFW-knocker/Xray-core/transport/internet/hysteria/congestion/bbr"
 
-	"github.com/apernet/quic-go"
-	"github.com/apernet/quic-go/http3"
+	"github.com/GFW-knocker/quic-go"
+	"github.com/GFW-knocker/quic-go/http3"
 	goreality "github.com/xtls/reality"
 )
 

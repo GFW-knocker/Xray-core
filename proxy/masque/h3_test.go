@@ -17,7 +17,7 @@ import (
 	xnet "github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 	xtls "github.com/GFW-knocker/Xray-core/transport/internet/tls"
-	"github.com/apernet/quic-go/http3"
+	"github.com/GFW-knocker/quic-go/http3"
 )
 
 func TestNewConnectRequest(t *testing.T) {
@@ -120,7 +120,10 @@ func startFakeEdge(t *testing.T, protocol string) *fakeEdge {
 			if !ok {
 				return
 			}
-			stream := streamer.HTTPStream()
+			stream, err := streamer.HTTPStream()
+			if err != nil {
+				return
+			}
 			defer stream.Close()
 
 			// Echo every packet back, which is all the pump needs from an edge.

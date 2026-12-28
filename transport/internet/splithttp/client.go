@@ -15,7 +15,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/http2"
 	"github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/signal/done"
-	"github.com/apernet/quic-go/http3"
+	"github.com/GFW-knocker/quic-go/http3"
 )
 
 // interface to abstract between use of browser dialer, vs net/http

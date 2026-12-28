@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/GFW-knocker/Xray-core/common/errors"
-	"github.com/apernet/quic-go"
+	"github.com/GFW-knocker/quic-go"
 )
 
 // addressWait bounds how long a tunnel waits for the edge to hand it an address

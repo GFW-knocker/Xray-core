@@ -19,7 +19,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/core/runtime"
 	"github.com/GFW-knocker/Xray-core/transport/internet/hysteria"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
-	"github.com/apernet/quic-go"
+	"github.com/GFW-knocker/quic-go"
 )
 
 type Client struct {

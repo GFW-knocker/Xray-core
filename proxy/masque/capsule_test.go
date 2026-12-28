@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apernet/quic-go/quicvarint"
+	"github.com/GFW-knocker/quic-go/quicvarint"
 )
 
 // ipv4Packet is the smallest thing looksLikeIPPacket will accept, with a

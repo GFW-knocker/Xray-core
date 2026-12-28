@@ -16,7 +16,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/protocol/dns"
 	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/transport/internet/tls"
-	"github.com/apernet/quic-go"
+	"github.com/GFW-knocker/quic-go"
 	"golang.org/x/net/http2"
 )
 

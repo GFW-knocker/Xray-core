@@ -1,6 +1,6 @@
 package quic
 
-import "github.com/apernet/quic-go"
+import "github.com/GFW-knocker/quic-go"
 
 type QlogWriter struct {
 	connID quic.ConnectionID

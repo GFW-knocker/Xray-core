@@ -29,8 +29,8 @@ import (
 	"github.com/GFW-knocker/Xray-core/transport/internet/reality"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 	"github.com/GFW-knocker/Xray-core/transport/internet/tls"
-	"github.com/apernet/quic-go"
-	"github.com/apernet/quic-go/http3"
+	"github.com/GFW-knocker/quic-go"
+	"github.com/GFW-knocker/quic-go/http3"
 )
 
 type dialerConf struct {

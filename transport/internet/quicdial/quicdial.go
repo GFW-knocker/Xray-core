@@ -25,7 +25,7 @@ import (
 	"sync/atomic"
 
 	"github.com/GFW-knocker/Xray-core/common/errors"
-	"github.com/apernet/quic-go"
+	"github.com/GFW-knocker/quic-go"
 )
 
 // Ordered dial attempts. Each entry is one dial, carrying the version list

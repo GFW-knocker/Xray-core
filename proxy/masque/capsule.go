@@ -6,7 +6,7 @@ import (
 	"net/netip"
 
 	"github.com/GFW-knocker/Xray-core/common/errors"
-	"github.com/apernet/quic-go/quicvarint"
+	"github.com/GFW-knocker/quic-go/quicvarint"
 )
 
 // The capsule types of CONNECT-IP, RFC 9484 section 4.7. A capsule is framed as

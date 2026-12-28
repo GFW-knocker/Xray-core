@@ -17,7 +17,7 @@ import (
 
 	xnet "github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
-	"github.com/apernet/quic-go/http3"
+	"github.com/GFW-knocker/quic-go/http3"
 	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
@@ -82,7 +82,10 @@ func startRoutingEdge(t *testing.T) *routingEdge {
 			if !ok {
 				return
 			}
-			stream := streamer.HTTPStream()
+			stream, err := streamer.HTTPStream()
+			if err != nil {
+				return
+			}
 			defer stream.Close()
 
 			device, _, netStack, err := CreateNetTUN(

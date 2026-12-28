@@ -1,9 +1,9 @@
 cloud.google.com/go v0.26.0/go.mod h1:aQUYkXzVsufM+DwF1aE+0xfcU+56JwCaLick0ClmMTw=
 github.com/BurntSushi/toml v0.3.1/go.mod h1:xHWCNGjB5oqiDr8zfno3MHue2Ht5sIBksp03qcyfWMU=
+github.com/GFW-knocker/quic-go v0.65.1-mahsa-r2 h1:00RCQBlRFsxyt/y3uxoTUJAD7uTM7RdaYc3RQ8nleC8=
+github.com/GFW-knocker/quic-go v0.65.1-mahsa-r2/go.mod h1:JXtAGHyPmvVhaoGTmk4LYZmQYzy9G6PIseYV/lcB5u0=
 github.com/GFW-knocker/wireguard v1.0.8 h1:6TWHVp/Xm6TRI4iHUCv7aPS8mXlTp6tMsk3xBHTW+tU=
 github.com/GFW-knocker/wireguard v1.0.8/go.mod h1:lkzRoCibuOeA2/KOpo1AnppBT+v1uY/NNH0Nc2uBsEM=
-github.com/apernet/quic-go v0.63.1-0.20261004180939-a10df75c260c h1:cxK8qTA0YCsj68A7zLYDCfPgMTOyt3ePkHh+oXEmYU0=
-github.com/apernet/quic-go v0.63.1-0.20261004180939-a10df75c260c/go.mod h1:J7UZVOMF2M1LiE3iiUZWPuy8YCPAcLJOwVURrfJCvc0=
 github.com/bitfield/gotestdox v0.2.2 h1:x6RcPAbBbErKLnapz1QeAlf3ospg8efBsedU93CDsnE=
 github.com/bitfield/gotestdox v0.2.2/go.mod h1:D+gwtS0urjBrzguAkTM2wodsTQYFHdpx8eqRJ3N+9pY=
 github.com/bufbuild/protocompile v0.14.1 h1:iA73zAf/fyljNjQKwYzUHD6AD4R8KMasmwa/FBatYVw=

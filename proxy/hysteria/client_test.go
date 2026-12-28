@@ -7,7 +7,7 @@ import (
 
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	xnet "github.com/GFW-knocker/Xray-core/common/net"
-	"github.com/apernet/quic-go"
+	"github.com/GFW-knocker/quic-go"
 )
 
 // datagramReader returns one datagram per Read, like a QUIC datagram stream.

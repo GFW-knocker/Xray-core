@@ -3,8 +3,8 @@ package common
 import (
 	"time"
 
-	"github.com/apernet/quic-go/congestion"
-	"github.com/apernet/quic-go/monotime"
+	"github.com/GFW-knocker/quic-go/congestion"
+	"github.com/GFW-knocker/quic-go/monotime"
 )
 
 const (

@@ -12,7 +12,7 @@ import (
 
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/protocol/tls/cert"
-	"github.com/apernet/quic-go"
+	"github.com/GFW-knocker/quic-go"
 )
 
 func TestDatagram(t *testing.T) {

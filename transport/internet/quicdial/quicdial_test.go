@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/GFW-knocker/Xray-core/transport/internet/quicdial"
-	"github.com/apernet/quic-go"
+	"github.com/GFW-knocker/quic-go"
 )
 
 // record returns a Dialer that logs the version list of each attempt and

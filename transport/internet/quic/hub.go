@@ -11,7 +11,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/signal/done"
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 	"github.com/GFW-knocker/Xray-core/transport/internet/tls"
-	"github.com/apernet/quic-go"
+	"github.com/GFW-knocker/quic-go"
 )
 
 // Listener is an internet.Listener that listens for TCP connections.

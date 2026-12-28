@@ -12,7 +12,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/transport/internet/quicdial"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 	"github.com/GFW-knocker/Xray-core/transport/internet/tls"
-	"github.com/apernet/quic-go"
+	"github.com/GFW-knocker/quic-go"
 )
 
 type connectionContext struct {

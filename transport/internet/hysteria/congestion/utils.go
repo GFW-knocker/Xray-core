@@ -8,8 +8,8 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/transport/internet/hysteria/congestion/bbr"
 	"github.com/GFW-knocker/Xray-core/transport/internet/hysteria/congestion/brutal"
-	"github.com/apernet/quic-go"
-	"github.com/apernet/quic-go/congestion"
+	"github.com/GFW-knocker/quic-go"
+	"github.com/GFW-knocker/quic-go/congestion"
 )
 
 const (

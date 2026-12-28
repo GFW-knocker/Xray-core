@@ -3,7 +3,7 @@ package quic
 import (
 	"github.com/GFW-knocker/Xray-core/transport/internet"
 	"github.com/GFW-knocker/Xray-core/transport/internet/hysteria/congestion"
-	"github.com/apernet/quic-go"
+	"github.com/GFW-knocker/quic-go"
 )
 
 // useCongestion swaps in the congestion control named by finalmask

@@ -4,7 +4,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/apernet/quic-go/congestion"
+	"github.com/GFW-knocker/quic-go/congestion"
 )
 
 const (

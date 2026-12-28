@@ -1,6 +1,6 @@
 package bbr
 
-import "github.com/apernet/quic-go/monotime"
+import "github.com/GFW-knocker/quic-go/monotime"
 
 // A Clock returns the current time
 type Clock interface {
