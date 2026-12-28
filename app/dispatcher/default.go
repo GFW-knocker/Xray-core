@@ -2,6 +2,7 @@ package dispatcher
 
 import (
 	"context"
+	"io"
 	"strings"
 	"sync"
 	"time"
@@ -38,7 +39,8 @@ type cachedReader struct {
 
 func (r *cachedReader) Cache(b *buf.Buffer, deadline time.Duration) error {
 	mb, err := r.reader.ReadMultiBufferTimeout(deadline)
-	if err != nil {
+	if err != nil && (mb.IsEmpty() || err != io.EOF) {
+		buf.ReleaseMulti(mb)
 		return err
 	}
 	r.Lock()

@@ -122,13 +122,15 @@ func Copy(reader Reader, writer Writer, options ...CopyOption) error {
 
 var ErrNotTimeoutReader = errors.New("not a TimeoutReader")
 
+// CopyOnceTimeout copies the result of one read. It returns io.EOF only if that read had no data.
 func CopyOnceTimeout(reader Reader, writer Writer, timeout time.Duration) error {
 	timeoutReader, ok := reader.(TimeoutReader)
 	if !ok {
 		return ErrNotTimeoutReader
 	}
 	mb, err := timeoutReader.ReadMultiBufferTimeout(timeout)
-	if err != nil {
+	if err != nil && (mb.IsEmpty() || err != io.EOF) {
+		ReleaseMulti(mb)
 		return err
 	}
 	return writer.WriteMultiBuffer(mb)

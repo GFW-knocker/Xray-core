@@ -3,7 +3,10 @@ package buf_test
 import (
 	"crypto/rand"
 	"io"
+	"strings"
 	"testing"
+	"testing/iotest"
+	"time"
 
 	"github.com/GFW-knocker/Xray-core/common/buf"
 	"github.com/GFW-knocker/Xray-core/common/errors"
@@ -50,6 +53,27 @@ func TestWriteError(t *testing.T) {
 
 	if err.Error() != "common/buf_test: error" {
 		t.Fatal("unexpected error message: ", err.Error())
+	}
+}
+
+func TestCopyOnceTimeoutDataWithError(t *testing.T) {
+	broken := errors.New("broken")
+	for _, c := range []struct {
+		err, want error
+		copied    string
+	}{{io.EOF, nil, "hello"}, {broken, broken, ""}} {
+		reader := &buf.TimeoutWrapperReader{Reader: buf.NewReader(iotest.DataErrReader(io.MultiReader(strings.NewReader("hello"), iotest.ErrReader(c.err))))}
+		var got buf.MultiBufferContainer
+		if err := buf.CopyOnceTimeout(reader, &got, 5*time.Second); err != c.want {
+			t.Errorf("data with %v: got error %v, want %v", c.err, err, c.want)
+		}
+		if s := got.MultiBuffer.String(); s != c.copied {
+			t.Errorf("data with %v: copied %q, want %q", c.err, s, c.copied)
+		}
+		// the end is still reported by the next read
+		if err := buf.CopyOnceTimeout(reader, &got, 5*time.Second); err != c.err {
+			t.Errorf("after the data: got error %v, want %v", err, c.err)
+		}
 	}
 }
 

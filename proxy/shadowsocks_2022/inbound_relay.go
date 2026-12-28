@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/cipher"
 	"encoding/binary"
+	"io"
 	"strconv"
 	"time"
 
@@ -130,7 +131,7 @@ func (i *RelayInbound) processTCP(ctx context.Context, conn net.Conn, dispatcher
 	needed := i.method.KeySaltLength + AESBlockSize
 	requestHeader := buf.New()
 	n, err := requestHeader.ReadFrom(conn)
-	if err != nil {
+	if err != nil && (n == 0 || err != io.EOF) {
 		requestHeader.Release()
 		ResetTCPConn(conn)
 		return err

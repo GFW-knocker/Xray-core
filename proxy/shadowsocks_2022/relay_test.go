@@ -1,6 +1,7 @@
 package shadowsocks_2022_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -370,5 +371,61 @@ func TestRelayTCPHandshakeForwarding(t *testing.T) {
 				t.Fatalf("payload mismatch: expected 'relay payload', got '%s'", string(reqHeader.EarlyData))
 			}
 		})
+	}
+}
+
+// requestConn is a connection whose whole request arrives in one read, together with err.
+type requestConn struct {
+	gonet.Conn
+	request []byte
+	err     error
+}
+
+func (c *requestConn) Read(b []byte) (int, error) {
+	n := copy(b, c.request)
+	c.request = c.request[n:]
+	return n, c.err
+}
+
+func TestRelayFirstReadWithError(t *testing.T) {
+	method, err := GetCipherMethod(MethodAES128GCM)
+	common.Must(err)
+	relayKey, destKey, salt := make([]byte, 16), make([]byte, 16), make([]byte, 16)
+	for _, b := range [][]byte{relayKey, destKey, salt} {
+		common.Must2(io.ReadFull(rand.Reader, b))
+	}
+	inbound, err := NewRelayServer(newTestContext(t), &RelayServerConfig{
+		Method: MethodAES128GCM,
+		Key:    base64.StdEncoding.EncodeToString(relayKey),
+		Destinations: []*RelayDestination{{
+			Key:     base64.StdEncoding.EncodeToString(destKey),
+			Address: net.NewIPOrDomain(net.LocalHostIP),
+			Port:    1234,
+		}},
+	})
+	common.Must(err)
+
+	var request bytes.Buffer
+	common.Must2(WriteTCPRequest(&request, method, [][]byte{relayKey, destKey}, net.TCPDestination(net.LocalHostIP, 1234), salt, []byte("hello")))
+
+	for _, c := range []struct {
+		err     error
+		relayed int
+	}{{io.EOF, request.Len() - AESBlockSize}, {errors.New("broken"), 0}} {
+		clientConn, serverConn := gonet.Pipe()
+		defer clientConn.Close()
+		relayed := 0
+		_ = inbound.Process(newTestContext(t), net.Network_TCP, &dummyStatConn{Conn: &requestConn{Conn: serverConn, request: request.Bytes(), err: c.err}}, &dummyDispatcher{
+			onDispatch: func(context.Context, net.Destination) (*buf.Link, error) {
+				return &buf.Link{Reader: buf.NewReader(bytes.NewReader(nil)), Writer: &customWriter{write: func(mb buf.MultiBuffer) error {
+					relayed += int(mb.Len())
+					buf.ReleaseMulti(mb)
+					return nil
+				}}}, nil
+			},
+		})
+		if relayed != c.relayed {
+			t.Errorf("request with %v: relayed %d bytes, want %d", c.err, relayed, c.relayed)
+		}
 	}
 }
