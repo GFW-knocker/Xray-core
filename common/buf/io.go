@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/GFW-knocker/Xray-core/app/stats"
+	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/transport/internet/stat"
 )
@@ -34,6 +35,16 @@ type TimeoutWrapperReader struct {
 	mb   MultiBuffer
 	err  error
 	done chan struct{}
+}
+
+// Interrupt implements common.Interruptible.
+func (r *TimeoutWrapperReader) Interrupt() {
+	common.Interrupt(r.Reader)
+}
+
+// Close implements io.Closer.
+func (r *TimeoutWrapperReader) Close() error {
+	return common.Close(r.Reader)
 }
 
 func (r *TimeoutWrapperReader) ReadMultiBuffer() (MultiBuffer, error) {

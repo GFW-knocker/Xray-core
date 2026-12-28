@@ -8,7 +8,7 @@ import (
 
 	appdns "github.com/GFW-knocker/Xray-core/app/dns"
 	"github.com/GFW-knocker/Xray-core/app/dns/localdns"
-	routingsession "github.com/GFW-knocker/Xray-core/app/router/session"
+	"github.com/GFW-knocker/Xray-core/app/router"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	xnet "github.com/GFW-knocker/Xray-core/common/net"
 	"github.com/GFW-knocker/Xray-core/common/serial"
@@ -56,8 +56,8 @@ var verifyDNSRouting = func(ctx context.Context, inboundTag, source, address str
 		}
 	}
 
-	router := instance.Router
-	if router == nil {
+	r := instance.Router
+	if r == nil {
 		return errors.New("router feature unavailable")
 	}
 
@@ -72,7 +72,7 @@ var verifyDNSRouting = func(ctx context.Context, inboundTag, source, address str
 		Target: xnet.UDPDestination(xnet.IPAddress(ip.AsSlice()), 53),
 	}})
 
-	route, err := router.PickRoute(routingsession.AsRoutingContext(queryCtx))
+	route, err := r.PickRoute(router.ContextFromSession(queryCtx))
 	if err != nil {
 		return errors.New("no route for ", address, ":53").Base(err)
 	}
@@ -82,12 +82,12 @@ var verifyDNSRouting = func(ctx context.Context, inboundTag, source, address str
 		return errors.New("outbound manager unavailable")
 	}
 
-	handler := manager.GetHandler(route.GetOutboundTag())
+	handler := manager.GetHandler(route.OutboundTag)
 	if handler == nil {
-		return errors.New("outbound ", route.GetOutboundTag(), " does not exist")
+		return errors.New("outbound ", route.OutboundTag, " does not exist")
 	}
 	if settings := handler.ProxySettings(); settings == nil || settings.Type != serial.GetMessageType(&dns.Config{}) {
-		return errors.New("outbound ", route.GetOutboundTag(), " does not handle DNS")
+		return errors.New("outbound ", route.OutboundTag, " does not handle DNS")
 	}
 	return nil
 }

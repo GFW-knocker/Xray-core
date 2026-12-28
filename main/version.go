@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/GFW-knocker/Xray-core/core"
 	"github.com/GFW-knocker/Xray-core/main/commands/base"
@@ -16,12 +17,10 @@ var cmdVersion = &base.Command{
 }
 
 func executeVersion(cmd *base.Command, args []string) {
-	printVersion()
+	base.CheckWrite(printVersion())
 }
 
-func printVersion() {
-	version := core.VersionStatement()
-	for _, s := range version {
-		fmt.Println(s)
-	}
+func printVersion() error {
+	_, err := fmt.Println(strings.Join(core.VersionStatement(), "\n"))
+	return err
 }
