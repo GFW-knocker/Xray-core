@@ -5,6 +5,7 @@ import (
 	"context"
 	gotls "crypto/tls"
 	"encoding/base64"
+	"io"
 	"strings"
 	"sync"
 	"time"
@@ -396,7 +397,7 @@ func (h *Handler) process(ctx context.Context, link *buf.Link, command protocol.
 		timeoutReader, ok := clientReader.(buf.TimeoutReader)
 		if ok {
 			multiBuffer, err1 := timeoutReader.ReadMultiBufferTimeout(time.Millisecond * 500)
-			if err1 == nil {
+			if err1 == nil || (err1 == io.EOF && !multiBuffer.IsEmpty()) {
 				if err := serverWriter.WriteMultiBuffer(multiBuffer); err != nil {
 					return err // ...
 				}

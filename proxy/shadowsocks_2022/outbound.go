@@ -119,7 +119,7 @@ func (o *Outbound) Process(ctx context.Context, link *buf.Link) error {
 			var firstBuf *buf.Buffer
 			var remainingMB buf.MultiBuffer
 			if timeoutReader, ok := link.Reader.(buf.TimeoutReader); ok {
-				if mb, err := timeoutReader.ReadMultiBufferTimeout(0); err == nil && !mb.IsEmpty() {
+				if mb, err := timeoutReader.ReadMultiBufferTimeout(0); (err == nil || err == io.EOF) && !mb.IsEmpty() {
 					remainingMB, firstBuf = buf.SplitFirst(mb)
 					initialPayload = firstBuf.Bytes()
 				}
