@@ -144,13 +144,15 @@ func (r *rotator) received(port *rotatorPort, p []byte) {
 	case p[0] == device.MessageTransportType:
 		r.unanswered = time.Time{}
 	case p[0] == device.MessageResponseType && len(p) == device.MessageResponseSize:
-		if !r.waiting || port != r.newest || binary.LittleEndian.Uint32(p[8:]) != r.index {
+		// It may come in on an older port: the peer sends to where the last packet it got
+		// was from, and that can be one that was on its way when the handshake started.
+		if !r.waiting || binary.LittleEndian.Uint32(p[8:]) != r.index {
 			return
 		}
 		r.waiting, r.tries = false, 0
 		r.rtt = time.Since(r.started)
-		r.sessions[binary.LittleEndian.Uint32(p[4:])] = port
-		r.active = port
+		r.sessions[binary.LittleEndian.Uint32(p[4:])] = r.newest
+		r.active = r.newest
 		r.unanswered = time.Time{}
 	case p[0] == device.MessageInitiationType && len(p) == device.MessageInitiationSize:
 		// the peer starts one: the response and the session belong here

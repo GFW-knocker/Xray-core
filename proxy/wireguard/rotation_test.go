@@ -263,6 +263,75 @@ func TestRotationLostResponse(t *testing.T) {
 	}
 }
 
+// The response to a handshake can come in on the port before it. The session is good all
+// the same, and its packets go out on the port of the handshake.
+func TestRotationResponseOnOldPort(t *testing.T) {
+	server, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	server.SetDeadline(time.Now().Add(10 * time.Second))
+	r, err := newRotator(9, func() (net.PacketConn, error) {
+		return net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	}, func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+
+	message := func(size int, kind byte, index uint32) []byte {
+		p := make([]byte, size)
+		p[0] = kind
+		binary.LittleEndian.PutUint32(p[4:], index)
+		return p
+	}
+	// what the server gets, and from where
+	send := func(p []byte) net.Addr {
+		t.Helper()
+		if _, err := r.WriteTo(p, server.LocalAddr()); err != nil {
+			t.Fatal(err)
+		}
+		buf := make([]byte, 200)
+		n, from, err := server.ReadFrom(buf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n != len(p) || buf[0] != p[0] {
+			t.Fatal("the server got another packet")
+		}
+		return from
+	}
+	respond := func(to net.Addr, session, handshake uint32) {
+		t.Helper()
+		p := message(device.MessageResponseSize, device.MessageResponseType, session)
+		binary.LittleEndian.PutUint32(p[8:], handshake)
+		if _, err := server.WriteTo(p, to); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := r.ReadFrom(make([]byte, 200)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	first := send(message(device.MessageInitiationSize, device.MessageInitiationType, 1))
+	respond(first, 101, 1)
+	if from := send(message(64, device.MessageTransportType, 101)); from.String() != first.String() {
+		t.Error("data of the first session from ", from, ", not ", first)
+	}
+	second := send(message(device.MessageInitiationSize, device.MessageInitiationType, 2))
+	if second.String() == first.String() {
+		t.Fatal("the same port")
+	}
+	respond(first, 102, 2)
+	if from := send(message(64, device.MessageTransportType, 102)); from.String() != second.String() {
+		t.Error("data of the second session from ", from, ", not ", second)
+	}
+	if from := send(message(64, device.MessageTransportType, 101)); from.String() != first.String() {
+		t.Error("late data of the first session from ", from, ", not ", first)
+	}
+}
+
 // Without any response the tries come to an end, and closing leaves nothing behind.
 func TestRotationNoResponse(t *testing.T) {
 	var mu sync.Mutex
