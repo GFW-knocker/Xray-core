@@ -21,6 +21,7 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/log"
 	"github.com/GFW-knocker/Xray-core/common/net"
+	"github.com/GFW-knocker/Xray-core/common/protocol/rtp"
 	"github.com/GFW-knocker/Xray-core/common/session"
 	"github.com/GFW-knocker/Xray-core/common/signal"
 	"github.com/GFW-knocker/Xray-core/common/task"
@@ -117,7 +118,7 @@ func NewClient(ctx context.Context, conf *DeviceConfig) (*Handler, error) {
 	var Wheader []byte = nil
 	Wnoise := conf.Wnoise
 
-	if (Wnoise != "") && (Wnoise != "none") && (Wnoise != "quic") && (Wnoise != "quicv1") && (Wnoise != "quicinit") && (Wnoise != "stun") && (Wnoise != "random") {
+	if (Wnoise != "") && (Wnoise != "none") && (Wnoise != "quic") && (Wnoise != "quicv1") && (Wnoise != "quicinit") && (Wnoise != "stun") && (Wnoise != "sip") && (Wnoise != "rtp") && (Wnoise != "srtp") && (Wnoise != "random") {
 		if len(Wnoise)%2 != 0 {
 			Wnoise = Wnoise + "0"
 		}
@@ -209,6 +210,16 @@ func NewClient(ctx context.Context, conf *DeviceConfig) (*Handler, error) {
 		WpayloadsizeTo = 100
 	}
 
+	var stream *rtp.Stream
+	if Wnoise == "rtp" || Wnoise == "srtp" {
+		if stream = rtp.NewStream(Wnoise == "srtp"); stream == nil {
+			return nil, errors.New("failed to start the ", Wnoise, " noise")
+		}
+		// fewer packets make no stream
+		WnoisecountFrom = max(WnoisecountFrom, rtp.MinRun)
+		WnoisecountTo = max(WnoisecountTo, rtp.MinRun)
+	}
+
 	// ------ GFW-knocker --------------------
 
 	// device.NewDevice may use the bind right away (Up -> BindUpdate -> Open),
@@ -220,6 +231,7 @@ func NewClient(ctx context.Context, conf *DeviceConfig) (*Handler, error) {
 		// read by the device (Get_extra_data) for its very first handshake
 		Wnoise:           conf.Wnoise,
 		Wheader:          Wheader,
+		noiseStream:      stream,
 		WnoisecountFrom:  WnoisecountFrom,
 		WnoisecountTo:    WnoisecountTo,
 		WnoisedelayFrom:  WnoisedelayFrom,

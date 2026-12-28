@@ -18,6 +18,8 @@ import (
 	"crypto/rand"
 
 	"github.com/GFW-knocker/Xray-core/common/crypto"
+	"github.com/GFW-knocker/Xray-core/common/protocol/rtp"
+	"github.com/GFW-knocker/Xray-core/common/protocol/sip"
 	"github.com/GFW-knocker/Xray-core/common/protocol/stun"
 )
 
@@ -26,6 +28,9 @@ const (
 	GenQUICv1   = "quicv1"   // QUIC v1, RFC 9000
 	GenQUICInit = "quicinit" // a structurally valid v2 client Initial
 	GenSTUN     = "stun"     // a STUN binding request, RFC 8489
+	GenSIP      = "sip"      // a SIP OPTIONS request, RFC 3261
+	GenRTP      = "rtp"      // the start of an RTP stream, RFC 3550
+	GenSRTP     = "srtp"     // the start of an SRTP stream, RFC 3711
 )
 
 // quicInitSize is the length of a "quicinit" datagram. RFC 9000 14.1 requires a
@@ -49,7 +54,7 @@ var (
 // exactly like noise that did not help.
 func IsGenerator(name string) bool {
 	switch name {
-	case GenQUIC, GenQUICv1, GenQUICInit, GenSTUN:
+	case GenQUIC, GenQUICv1, GenQUICInit, GenSTUN, GenSIP, GenRTP, GenSRTP:
 		return true
 	default:
 		return false
@@ -58,12 +63,42 @@ func IsGenerator(name string) bool {
 
 // IsFixedSize reports whether a generator produces a whole datagram, so that
 // appending a "rand" payload would destroy the property it exists for: the length
-// of "quicinit" is itself what makes it work, and "stun" states its own.
+// of "quicinit" is itself what makes it work, and the others are whole messages.
 func IsFixedSize(name string) bool {
-	return name == GenQUICInit || name == GenSTUN
+	switch name {
+	case GenQUICInit, GenSTUN, GenSIP, GenRTP, GenSRTP:
+		return true
+	default:
+		return false
+	}
 }
 
-// generate builds one datagram for the named generator, re-rolled per call.
+// generateRun builds the datagrams of one item. That is one, except for the streams,
+// which are nothing with less than a few packets.
+func generateRun(name string) [][]byte {
+	if name != GenRTP && name != GenSRTP {
+		if p := generate(name); p != nil {
+			return [][]byte{p}
+		}
+		return nil
+	}
+	stream := rtp.NewStream(name == GenSRTP)
+	if stream == nil {
+		return nil
+	}
+	run := make([][]byte, 0, rtp.MinRun)
+	for range rtp.MinRun {
+		p := stream.Next()
+		if p == nil {
+			return nil
+		}
+		run = append(run, p)
+	}
+	return run
+}
+
+// generate builds one datagram for the named generator, re-rolled per call. The
+// streams are up to generateRun.
 //
 // A nil return means the entropy pool could not be read, and the caller sends
 // nothing rather than a malformed prime: a prime with the wrong first byte does
@@ -78,6 +113,8 @@ func generate(name string) []byte {
 		return quicInitPacket()
 	case GenSTUN:
 		return stun.BindingRequest()
+	case GenSIP:
+		return sip.OptionsRequest()
 	default:
 		return nil
 	}

@@ -442,11 +442,12 @@ func (c *NoiseMask) Build() (proto.Message, error) {
 			}
 			if !noise.IsGenerator(item.Gen) {
 				return nil, errors.New(`noise item: unknown gen "`, item.Gen,
-					`", valid values: `, noise.GenQUIC, `, `, noise.GenQUICv1, `, `, noise.GenQUICInit, `, `, noise.GenSTUN)
+					`", valid values: `, noise.GenQUIC, `, `, noise.GenQUICv1, `, `, noise.GenQUICInit, `, `,
+					noise.GenSTUN, `, `, noise.GenSIP, `, `, noise.GenRTP, `, `, noise.GenSRTP)
 			}
 			// quicinit only primes a flow because it is a conformant 1200-byte
 			// Initial, so trailing bytes would destroy the one property it
-			// exists for, and stun states its own length. Refuse rather than
+			// exists for, and the others are whole messages. Refuse rather than
 			// silently ignore.
 			if noise.IsFixedSize(item.Gen) && item.Rand.To > 0 {
 				return nil, errors.New(`noise item: gen "`, item.Gen,

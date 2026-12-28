@@ -26,6 +26,8 @@ import (
 	"github.com/GFW-knocker/Xray-core/common/crypto"
 	"github.com/GFW-knocker/Xray-core/common/errors"
 	"github.com/GFW-knocker/Xray-core/common/net"
+	"github.com/GFW-knocker/Xray-core/common/protocol/rtp"
+	"github.com/GFW-knocker/Xray-core/common/protocol/sip"
 	"github.com/GFW-knocker/Xray-core/common/protocol/stun"
 )
 
@@ -37,6 +39,9 @@ const (
 	NoiseQUICv1   = "quicv1"   // QUIC v1 long header, RFC 9000
 	NoiseQUICInit = "quicinit" // a complete, conformant v2 client Initial
 	NoiseSTUN     = "stun"     // a complete STUN binding request, RFC 8489
+	NoiseSIP      = "sip"      // a complete SIP OPTIONS request, RFC 3261
+	NoiseRTP      = "rtp"      // the start of an RTP stream, RFC 3550
+	NoiseSRTP     = "srtp"     // the start of an SRTP stream, RFC 3711
 )
 
 // Defaults, again the WireGuard outbound's: one or two datagrams, five to ten
@@ -102,7 +107,7 @@ func parseNoise(conf *Config) *noiseConfig {
 	}
 
 	switch c.gen {
-	case "", NoiseNone, NoiseRandom, NoiseQUIC, NoiseQUICv1, NoiseQUICInit, NoiseSTUN:
+	case "", NoiseNone, NoiseRandom, NoiseQUIC, NoiseQUICv1, NoiseQUICInit, NoiseSTUN, NoiseSIP, NoiseRTP, NoiseSRTP:
 	default:
 		// A hex literal. Odd length is padded and anything past the cap is
 		// dropped, both to match the WireGuard outbound exactly.
@@ -125,6 +130,11 @@ func parseNoise(conf *Config) *noiseConfig {
 	c.countFrom, c.countTo = parseNoiseRange(conf.Wnoisecount, c.countFrom, c.countTo, maxNoiseCount)
 	c.delayFrom, c.delayTo = parseNoiseRange(conf.Wnoisedelay, c.delayFrom, c.delayTo, maxNoiseDelay)
 	c.payloadFrom, c.payloadTo = parseNoiseRange(conf.Wpayloadsize, c.payloadFrom, c.payloadTo, maxPayloadSize)
+	if c.gen == NoiseRTP || c.gen == NoiseSRTP {
+		// fewer packets make no stream
+		c.countFrom = max(c.countFrom, rtp.MinRun)
+		c.countTo = max(c.countTo, rtp.MinRun)
+	}
 	return c
 }
 
@@ -172,6 +182,8 @@ func (c *noiseConfig) datagram() []byte {
 	case NoiseSTUN:
 		// Complete too, and it states its own length.
 		return stun.BindingRequest()
+	case NoiseSIP:
+		return sip.OptionsRequest()
 	case NoiseQUIC:
 		head = quicHeader(quicVersion2)
 	case NoiseQUICv1:
@@ -264,8 +276,17 @@ func quicInitPacket() []byte {
 func (c *noiseConfig) send(ctx context.Context, conn net.PacketConn, remote net.Addr, why string) {
 	count := int(crypto.RandBetween(int64(c.countFrom), int64(c.countTo)))
 	sent := 0
+	next := c.datagram
+	if c.gen == NoiseRTP || c.gen == NoiseSRTP {
+		// the packets of a burst belong together
+		stream := rtp.NewStream(c.gen == NoiseSRTP)
+		if stream == nil {
+			return
+		}
+		next = stream.Next
+	}
 	for i := 0; i < count; i++ {
-		packet := c.datagram()
+		packet := next()
 		if packet == nil {
 			continue
 		}

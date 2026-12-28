@@ -12,6 +12,8 @@ import (
 
 	"github.com/GFW-knocker/Xray-core/common"
 	"github.com/GFW-knocker/Xray-core/common/errors"
+	"github.com/GFW-knocker/Xray-core/common/protocol/rtp"
+	"github.com/GFW-knocker/Xray-core/common/protocol/sip"
 	"github.com/GFW-knocker/Xray-core/common/protocol/stun"
 	"github.com/GFW-knocker/wireguard/conn"
 )
@@ -32,6 +34,8 @@ type bind struct {
 	WnoisedelayTo    int
 	WpayloadsizeFrom int
 	WpayloadsizeTo   int
+	noiseStream      *rtp.Stream // of "rtp" and "srtp"
+	noiseMu          sync.Mutex  // keeps its packets in order
 
 	net.PacketConn
 	closeCh chan struct{}
@@ -187,11 +191,20 @@ func (b *bind) BatchSize() int {
 
 // It is called for each burst of noise.
 func (b *bind) Get_extra_data() (string, []byte, int, int, int, int, int, int) {
-	if b.Wnoise == "stun" {
+	var whole []byte
+	switch b.Wnoise {
+	case "stun":
+		whole = stun.BindingRequest()
+	case "sip":
+		whole = sip.OptionsRequest()
+	case "rtp", "srtp":
+		whole = []byte{0} // Send_without_modify puts the next of the stream in its place
+	}
+	if whole != nil {
 		// A complete message without a payload after it. The library doesn't know the
 		// name, and sends the header as it is. More than one in a burst are the same,
 		// as when a request is repeated.
-		return b.Wnoise, stun.BindingRequest(), b.WnoisecountFrom, b.WnoisecountTo, b.WnoisedelayFrom, b.WnoisedelayTo, 0, 0
+		return b.Wnoise, whole, b.WnoisecountFrom, b.WnoisecountTo, b.WnoisedelayFrom, b.WnoisedelayTo, 0, 0
 	}
 	return b.Wnoise, b.Wheader, b.WnoisecountFrom, b.WnoisecountTo, b.WnoisedelayFrom, b.WnoisedelayTo, b.WpayloadsizeFrom, b.WpayloadsizeTo
 }
@@ -210,6 +223,16 @@ func (b *bind) Send_without_modify(bufs [][]byte, ep conn.Endpoint) (err error) 
 	nend, ok := ep.(*conn.StdNetEndpoint)
 	if !ok {
 		return conn.ErrWrongEndpointType
+	}
+
+	if b.noiseStream != nil {
+		b.noiseMu.Lock()
+		defer b.noiseMu.Unlock()
+		for i := range bufs {
+			if bufs[i] = b.noiseStream.Next(); bufs[i] == nil {
+				return errors.New("no packet for the ", b.Wnoise, " noise")
+			}
+		}
 	}
 
 	if r, ok := c.(*rotator); ok {

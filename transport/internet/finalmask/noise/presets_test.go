@@ -1,7 +1,9 @@
 package noise
 
 import (
+	"encoding/binary"
 	"encoding/hex"
+	"net"
 	"sync/atomic"
 	"testing"
 
@@ -107,13 +109,52 @@ func TestGeneratorsRerollPerCall(t *testing.T) {
 	}
 }
 
+// One item is one packet, except for the streams: a run of them that belong together.
+func TestSendNoiseRuns(t *testing.T) {
+	for _, tc := range []struct {
+		gen   string
+		count int
+		start string
+	}{
+		{GenSTUN, 1, "\x00\x01"},
+		{GenSIP, 1, "OPTIONS sip:"},
+		{GenRTP, 3, "\x80\x00"},
+		{GenSRTP, 3, "\x90\x6f"},
+	} {
+		t.Run(tc.gen, func(t *testing.T) {
+			raw := &fakePacketConn{}
+			conn, err := NewConnClient(&Config{Items: []*Item{{Gen: tc.gen}}}, raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for range 2 { // the noise goes before the first packet only
+				if _, err := conn.WriteTo([]byte("data"), &net.UDPAddr{Port: 1}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sent := raw.packets()
+			if len(sent) != tc.count+2 || string(sent[tc.count]) != "data" {
+				t.Fatalf("packets: %x", sent)
+			}
+			for i, p := range sent[:tc.count] {
+				if string(p[:len(tc.start)]) != tc.start {
+					t.Errorf("packet %d: %x", i, p)
+				}
+				if tc.count > 1 && (string(p[8:12]) != string(sent[0][8:12]) || binary.BigEndian.Uint16(p[2:]) != binary.BigEndian.Uint16(sent[0][2:])+uint16(i)) {
+					t.Errorf("packet %d is not the next of the stream: %x", i, p)
+				}
+			}
+		})
+	}
+}
+
 func TestIsGenerator(t *testing.T) {
-	for _, name := range []string{GenQUIC, GenQUICv1, GenQUICInit, GenSTUN} {
+	for _, name := range []string{GenQUIC, GenQUICv1, GenQUICInit, GenSTUN, GenSIP, GenRTP, GenSRTP} {
 		if !IsGenerator(name) {
 			t.Errorf("IsGenerator(%q) = false, want true", name)
 		}
-		if generate(name) == nil {
-			t.Errorf("generate(%q) = nil, want a packet", name)
+		if len(generateRun(name)) == 0 {
+			t.Errorf("generateRun(%q) = nothing, want a packet", name)
 		}
 	}
 	for _, name := range []string{"", "none", "random", "QUIC", "quicinit2"} {
@@ -124,7 +165,7 @@ func TestIsGenerator(t *testing.T) {
 			t.Errorf("generate(%q) returned a packet, want nil", name)
 		}
 	}
-	for _, name := range []string{GenQUICInit, GenSTUN} {
+	for _, name := range []string{GenQUICInit, GenSTUN, GenSIP, GenRTP, GenSRTP} {
 		if !IsFixedSize(name) {
 			t.Errorf("IsFixedSize(%q) = false, want true", name)
 		}

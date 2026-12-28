@@ -209,8 +209,8 @@ type Config struct {
 	//
 	// Same four names and the same meanings as the WireGuard outbound, so a
 	// profile that works there transfers unchanged. "wnoise" is a generator name
-	// -- "none", "quic", "quicv1", "quicinit", "stun", "random" -- or a hex literal to use
-	// as the head of each datagram. The rest are "N" or "N-M" ranges: how many
+	// -- "none", "quic", "quicv1", "quicinit", "stun", "sip", "rtp", "srtp",
+	// "random" -- or a hex literal to use as the head of each datagram. The rest are "N" or "N-M" ranges: how many
 	// datagrams, how long to wait between them in milliseconds, and how many
 	// random bytes to append.
 	//

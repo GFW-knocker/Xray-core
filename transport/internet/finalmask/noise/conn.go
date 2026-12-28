@@ -76,10 +76,20 @@ func (c *noiseConn) sendNoise(addr net.Addr) {
 		return
 	}
 	for _, item := range c.config.Items {
+		delay := func() {
+			time.Sleep(time.Duration(crypto.RandBetween(item.DelayMin, item.DelayMax)) * time.Millisecond)
+		}
+		if item.Gen == GenRTP || item.Gen == GenSRTP {
+			for _, buf := range generateRun(item.Gen) {
+				c.PacketConn.WriteTo(buf, addr)
+				delay()
+			}
+			continue
+		}
 		if buf, ok := item.datagram(&c.counter); ok {
 			c.PacketConn.WriteTo(buf, addr)
 		}
-		time.Sleep(time.Duration(crypto.RandBetween(item.DelayMin, item.DelayMax)) * time.Millisecond)
+		delay()
 	}
 }
 

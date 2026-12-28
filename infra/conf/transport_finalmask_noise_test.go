@@ -31,14 +31,17 @@ func TestNoiseGenBuild(t *testing.T) {
 			{ "gen": "quicinit", "delay": 5 },
 			{ "gen": "quic", "rand": "5-10" },
 			{ "gen": "quicv1" },
-			{ "gen": "stun" }
+			{ "gen": "stun" },
+			{ "gen": "sip" },
+			{ "gen": "rtp" },
+			{ "gen": "srtp" }
 		]
 	}`)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
-	if len(config.Items) != 4 {
-		t.Fatalf("got %d items, want 4", len(config.Items))
+	if len(config.Items) != 7 {
+		t.Fatalf("got %d items, want 7", len(config.Items))
 	}
 	if config.Items[0].Gen != noise.GenQUICInit || config.Items[0].DelayMin != 5 {
 		t.Errorf("item 0 = %+v", config.Items[0])
@@ -48,6 +51,11 @@ func TestNoiseGenBuild(t *testing.T) {
 	}
 	if config.Items[3].Gen != noise.GenSTUN {
 		t.Errorf("item 3 = %+v, want stun", config.Items[3])
+	}
+	for i, gen := range []string{noise.GenSIP, noise.GenRTP, noise.GenSRTP} {
+		if config.Items[4+i].Gen != gen {
+			t.Errorf("item %d = %+v, want %s", 4+i, config.Items[4+i], gen)
+		}
 	}
 	if config.Items[2].Gen != noise.GenQUICv1 {
 		t.Errorf("item 2 = %+v", config.Items[2])
@@ -86,6 +94,21 @@ func TestNoiseGenRejections(t *testing.T) {
 		{
 			"stun with rand",
 			`{"noise": [{"gen": "stun", "rand": "5-10"}]}`,
+			"fixed size",
+		},
+		{
+			"sip with rand",
+			`{"noise": [{"gen": "sip", "rand": "5-10"}]}`,
+			"fixed size",
+		},
+		{
+			"rtp with rand",
+			`{"noise": [{"gen": "rtp", "rand": "5-10"}]}`,
+			"fixed size",
+		},
+		{
+			"srtp with rand",
+			`{"noise": [{"gen": "srtp", "rand": "5-10"}]}`,
 			"fixed size",
 		},
 	} {

@@ -3,7 +3,9 @@ package masque
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	stdnet "net"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -196,6 +198,44 @@ func TestNoiseSendsWholeSTUNRequests(t *testing.T) {
 	}
 	if string(packets[0]) == string(packets[1]) {
 		t.Error("the datagrams are the same")
+	}
+}
+
+// The packets of a stream have to follow each other, and there are enough of them
+// whatever the count says.
+func TestNoiseSendsStreams(t *testing.T) {
+	for _, tc := range []struct {
+		gen, count string
+		first      byte
+		want       int
+	}{
+		{"rtp", "", 0x80, 3},
+		{"rtp", "1", 0x80, 3},
+		{"srtp", "1-2", 0x90, 3},
+		{"SRTP", "5", 0x90, 5},
+	} {
+		packets := burstFor(t, &Config{Wnoise: tc.gen, Wnoisecount: tc.count, Wnoisedelay: "0", Wpayloadsize: "100"})
+		if len(packets) != tc.want {
+			t.Fatalf("%s x%q: sent %d datagrams, want %d", tc.gen, tc.count, len(packets), tc.want)
+		}
+		for i, packet := range packets {
+			if packet[0] != tc.first || string(packet[8:12]) != string(packets[0][8:12]) ||
+				binary.BigEndian.Uint16(packet[2:]) != binary.BigEndian.Uint16(packets[0][2:])+uint16(i) {
+				t.Errorf("%s x%q: datagram %d does not follow: %x", tc.gen, tc.count, i, packet[:12])
+			}
+		}
+	}
+}
+
+func TestNoiseSendsWholeSIPRequests(t *testing.T) {
+	packets := burstFor(t, &Config{Wnoise: NoiseSIP, Wnoisecount: "2", Wnoisedelay: "0", Wpayloadsize: "100"})
+	if len(packets) != 2 {
+		t.Fatalf("sent %d datagrams, want 2", len(packets))
+	}
+	for i, packet := range packets {
+		if !strings.HasPrefix(string(packet), "OPTIONS sip:") || !strings.HasSuffix(string(packet), "\r\n\r\n") {
+			t.Errorf("datagram %d is no SIP request: %q", i, packet)
+		}
 	}
 }
 
