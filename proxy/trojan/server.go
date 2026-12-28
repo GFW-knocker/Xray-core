@@ -149,7 +149,7 @@ func (s *Server) Process(ctx context.Context, network net.Network, conn stat.Con
 	first := buf.FromBytes(make([]byte, buf.Size))
 	first.Clear()
 	firstLen, err := first.ReadFrom(conn)
-	if err != nil {
+	if err != nil && (firstLen == 0 || err != io.EOF) {
 		return errors.New("failed to read first request").Base(err)
 	}
 	errors.LogInfo(ctx, "firstLen = ", firstLen)

@@ -43,6 +43,9 @@ type BufferedReader struct {
 	Buffer MultiBuffer
 	// Splitter is a function to read bytes from MultiBuffer
 	Splitter func(MultiBuffer, []byte) (MultiBuffer, int)
+
+	// err is an error that Reader returned together with data. It is reported once that data has been read.
+	err error
 }
 
 // BufferedBytes returns the number of bytes that is cached in this reader.
@@ -55,6 +58,15 @@ func (r *BufferedReader) ReadByte() (byte, error) {
 	var b [1]byte
 	_, err := r.Read(b[:])
 	return b[0], err
+}
+
+// readNext returns the error left by the last read, if there is one, or reads from the underlying reader.
+func (r *BufferedReader) readNext() (MultiBuffer, error) {
+	if err := r.err; err != nil {
+		r.err = nil
+		return nil, err
+	}
+	return r.Reader.ReadMultiBuffer()
 }
 
 // Read implements io.Reader. It reads from internal buffer first (if available) and then reads from the underlying reader.
@@ -73,10 +85,12 @@ func (r *BufferedReader) Read(b []byte) (int, error) {
 		return nBytes, nil
 	}
 
-	mb, err := r.Reader.ReadMultiBuffer()
-	if err != nil {
+	mb, err := r.readNext()
+	if mb.IsEmpty() {
+		ReleaseMulti(mb)
 		return 0, err
 	}
+	r.err = err
 
 	mb, nBytes := spliter(mb, b)
 	if !mb.IsEmpty() {
@@ -93,13 +107,13 @@ func (r *BufferedReader) ReadMultiBuffer() (MultiBuffer, error) {
 		return mb, nil
 	}
 
-	return r.Reader.ReadMultiBuffer()
+	return r.readNext()
 }
 
 // ReadAtMost returns a MultiBuffer with at most size.
 func (r *BufferedReader) ReadAtMost(size int32) (MultiBuffer, error) {
 	if r.Buffer.IsEmpty() {
-		mb, err := r.Reader.ReadMultiBuffer()
+		mb, err := r.readNext()
 		if mb.IsEmpty() && err != nil {
 			return nil, err
 		}
@@ -123,6 +137,11 @@ func (r *BufferedReader) writeToInternal(writer io.Writer) (int64, error) {
 			return 0, err
 		}
 		r.Buffer = nil
+	}
+
+	if err := r.err; err != nil {
+		r.err = nil
+		return sc.Size, err
 	}
 
 	err := Copy(r.Reader, mbWriter, CountSize(&sc))

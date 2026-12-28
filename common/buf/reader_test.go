@@ -2,9 +2,11 @@ package buf_test
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/GFW-knocker/Xray-core/common"
 	. "github.com/GFW-knocker/Xray-core/common/buf"
@@ -106,6 +108,60 @@ func TestReadAtMost(t *testing.T) {
 	common.Must(err)
 	if nBytes != 1 {
 		t.Error("unexpect bytes written: ", nBytes)
+	}
+}
+
+func TestBufferedReaderDataWithError(t *testing.T) {
+	const content = "hello world"
+	errBroken := errors.New("broken")
+	for _, want := range []error{io.EOF, errBroken} {
+		newReader := func() *BufferedReader {
+			return &BufferedReader{Reader: NewReader(iotest.DataErrReader(io.MultiReader(strings.NewReader(content), iotest.ErrReader(want))))}
+		}
+		// read reads size bytes at a time and returns the data and the error that ended it.
+		read := func(reader io.Reader, size int) (string, error) {
+			var got []byte
+			for range 100 {
+				b := make([]byte, size)
+				n, err := reader.Read(b)
+				got = append(got, b[:n]...)
+				if err != nil {
+					return string(got), err
+				}
+			}
+			t.Fatal("no error after 100 reads")
+			return "", nil
+		}
+
+		for _, size := range []int{1, 4, len(content), 100} {
+			if got, err := read(newReader(), size); got != content || err != want {
+				t.Errorf("read by %d: got %q, %v, want %q, %v", size, got, err, content, want)
+			}
+		}
+
+		reader := newReader()
+		b := make([]byte, 5)
+		common.Must2(io.ReadFull(reader, b))
+		mb, err := reader.ReadMultiBuffer()
+		if got := string(b) + mb.String(); got != content || err != nil {
+			t.Errorf("Read, then ReadMultiBuffer: got %q, %v", got, err)
+		}
+		if mb, err := reader.ReadMultiBuffer(); !mb.IsEmpty() || err != want {
+			t.Errorf("ReadMultiBuffer at the end: got %q, %v, want %v", mb.String(), err, want)
+		}
+
+		reader = newReader()
+		common.Must2(io.ReadFull(reader, b))
+		var rest strings.Builder
+		_, err = reader.WriteTo(&rest)
+		if want == io.EOF {
+			common.Must(err)
+		} else if !errors.Is(err, want) {
+			t.Errorf("WriteTo: got %v, want %v", err, want)
+		}
+		if got := string(b) + rest.String(); got != content {
+			t.Errorf("Read, then WriteTo: got %q", got)
+		}
 	}
 }
 

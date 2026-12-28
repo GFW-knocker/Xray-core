@@ -317,7 +317,7 @@ func (h *Handler) Process(ctx context.Context, network net.Network, connection s
 	first := buf.FromBytes(make([]byte, buf.Size))
 	first.Clear()
 	firstLen, errR := first.ReadFrom(connection)
-	if errR != nil {
+	if errR != nil && (firstLen == 0 || errR != io.EOF) {
 		return errR
 	}
 	errors.LogInfo(ctx, "firstLen = ", firstLen)
