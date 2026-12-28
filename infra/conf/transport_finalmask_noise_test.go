@@ -124,6 +124,32 @@ func TestNoiseGenRejections(t *testing.T) {
 	}
 }
 
+func TestNoiseCount(t *testing.T) {
+	config, err := buildNoise(t, `{
+		"noise": [
+			{ "gen": "srtp" },
+			{ "gen": "srtp", "count": 5 },
+			{ "gen": "stun", "count": "2-4" },
+			{ "rand": 18, "count": "50" },
+			{ "type": "exp", "packet": "<b 0x01><c>", "count": "4-2" },
+			{ "gen": "sip", "count": null }
+		]
+	}`)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	for i, want := range [][2]int64{{0, 0}, {5, 5}, {2, 4}, {50, 50}, {2, 4}, {0, 0}} {
+		if got := config.Items[i]; got.CountMin != want[0] || got.CountMax != want[1] {
+			t.Errorf("item %d: count %d-%d, want %d-%d", i, got.CountMin, got.CountMax, want[0], want[1])
+		}
+	}
+	for _, count := range []string{`0`, `-1`, `"0-3"`, `51`, `"1-51"`} {
+		if _, err := buildNoise(t, `{"noise": [{"gen": "stun", "count": `+count+`}]}`); err == nil || !strings.Contains(err.Error(), `"count" must be 1 to 50`) {
+			t.Errorf("count %s: got error %v", count, err)
+		}
+	}
+}
+
 func TestNoiseLiteralAndRandStillBuild(t *testing.T) {
 	// The two pre-generator shapes must be unchanged, and packet+rand -- which
 	// used to be rejected outright -- now means literal head plus payload.

@@ -79,18 +79,30 @@ func (c *noiseConn) sendNoise(addr net.Addr) {
 		delay := func() {
 			time.Sleep(time.Duration(crypto.RandBetween(item.DelayMin, item.DelayMax)) * time.Millisecond)
 		}
+		count := item.count()
 		if item.Gen == GenRTP || item.Gen == GenSRTP {
-			for _, buf := range generateRun(item.Gen) {
+			for _, buf := range generateRun(item.Gen, count) {
 				c.PacketConn.WriteTo(buf, addr)
 				delay()
 			}
 			continue
 		}
-		if buf, ok := item.datagram(&c.counter); ok {
-			c.PacketConn.WriteTo(buf, addr)
+		for range count {
+			if buf, ok := item.datagram(&c.counter); ok {
+				c.PacketConn.WriteTo(buf, addr)
+			}
+			delay()
 		}
-		delay()
 	}
+}
+
+// count draws how many datagrams to send this time. An item without a count sends one.
+func (i *Item) count() int {
+	if i.CountMax <= 0 {
+		return 1
+	}
+	// RandBetween's upper bound is exclusive
+	return int(crypto.RandBetween(i.CountMin, i.CountMax+1))
 }
 
 // datagram builds the bytes for one noise item.

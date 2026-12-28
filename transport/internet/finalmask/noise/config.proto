@@ -34,6 +34,9 @@ message Item {
     string gen = 8;
     // upstream numbers this 8, which the fork already uses for gen
     repeated Segment segments = 9;
+    // how many datagrams to send, both ends included, 0 for the default
+    int64 count_min = 10;
+    int64 count_max = 11;
 }
 
 message Config {

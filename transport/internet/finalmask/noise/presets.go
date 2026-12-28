@@ -73,21 +73,16 @@ func IsFixedSize(name string) bool {
 	}
 }
 
-// generateRun builds the datagrams of one item. That is one, except for the streams,
-// which are nothing with less than a few packets.
-func generateRun(name string) [][]byte {
-	if name != GenRTP && name != GenSRTP {
-		if p := generate(name); p != nil {
-			return [][]byte{p}
-		}
-		return nil
-	}
+// generateRun builds count consecutive packets of one stream, but not less than the few
+// that a stream needs to count as one.
+func generateRun(name string, count int) [][]byte {
+	count = max(count, rtp.MinRun)
 	stream := rtp.NewStream(name == GenSRTP)
 	if stream == nil {
 		return nil
 	}
-	run := make([][]byte, 0, rtp.MinRun)
-	for range rtp.MinRun {
+	run := make([][]byte, 0, count)
+	for range count {
 		p := stream.Next()
 		if p == nil {
 			return nil

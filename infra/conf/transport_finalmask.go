@@ -401,7 +401,11 @@ type NoiseItem struct {
 	Packet    json.RawMessage `json:"packet"`
 	Delay     Int32Range      `json:"delay"`
 	Gen       string          `json:"gen"`
+	Count     *Int32Range     `json:"count"`
 }
+
+// noiseCountLimit is the most datagrams one noise item can send, as for "wnoisecount".
+const noiseCountLimit = 50
 
 type NoiseMask struct {
 	Reset  Int32Range  `json:"reset"`
@@ -426,6 +430,13 @@ func (c *NoiseMask) Build() (proto.Message, error) {
 
 	noiseSlice := make([]*noise.Item, 0, len(c.Noise))
 	for _, item := range c.Noise {
+		var count Int32Range
+		if item.Count != nil {
+			count = *item.Count
+			if count.From < 1 || count.To > noiseCountLimit {
+				return nil, errors.New(`noise item: "count" must be 1 to `, noiseCountLimit, `, and can't be "`, count.String(), `"`)
+			}
+		}
 		// "packet" is a literal and "gen" is a named generator: both fill the
 		// head of the datagram, so only one of them can be given. "rand" then
 		// appends that many random bytes after whichever was used, which is how
@@ -489,6 +500,8 @@ func (c *NoiseMask) Build() (proto.Message, error) {
 			DelayMax:     int64(item.Delay.To),
 			Gen:          item.Gen,
 			Segments:     segments,
+			CountMin:     int64(count.From),
+			CountMax:     int64(count.To),
 		})
 	}
 

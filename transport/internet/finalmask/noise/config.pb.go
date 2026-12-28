@@ -162,7 +162,10 @@ type Item struct {
 	DelayMax     int64                  `protobuf:"varint,7,opt,name=delay_max,json=delayMax,proto3" json:"delay_max,omitempty"`
 	Gen          string                 `protobuf:"bytes,8,opt,name=gen,proto3" json:"gen,omitempty"`
 	// upstream numbers this 8, which the fork already uses for gen
-	Segments      []*Segment `protobuf:"bytes,9,rep,name=segments,proto3" json:"segments,omitempty"`
+	Segments []*Segment `protobuf:"bytes,9,rep,name=segments,proto3" json:"segments,omitempty"`
+	// how many datagrams to send, both ends included, 0 for the default
+	CountMin      int64 `protobuf:"varint,10,opt,name=count_min,json=countMin,proto3" json:"count_min,omitempty"`
+	CountMax      int64 `protobuf:"varint,11,opt,name=count_max,json=countMax,proto3" json:"count_max,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -260,6 +263,20 @@ func (x *Item) GetSegments() []*Segment {
 	return nil
 }
 
+func (x *Item) GetCountMin() int64 {
+	if x != nil {
+		return x.CountMin
+	}
+	return 0
+}
+
+func (x *Item) GetCountMax() int64 {
+	if x != nil {
+		return x.CountMax
+	}
+	return 0
+}
+
 type Config struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ResetMin      int64                  `protobuf:"varint,1,opt,name=reset_min,json=resetMin,proto3" json:"reset_min,omitempty"`
@@ -346,7 +363,7 @@ const file_transport_internet_finalmask_noise_config_proto_rawDesc = "" +
 	"\fRANDOM_DIGIT\x10\x03\x12\r\n" +
 	"\tTIMESTAMP\x10\x04\x12\v\n" +
 	"\aCOUNTER\x10\x05\x12\t\n" +
-	"\x05NONCE\x10\x06\"\xba\x02\n" +
+	"\x05NONCE\x10\x06\"\xf4\x02\n" +
 	"\x04Item\x12\x19\n" +
 	"\brand_min\x18\x01 \x01(\x03R\arandMin\x12\x19\n" +
 	"\brand_max\x18\x02 \x01(\x03R\arandMax\x12$\n" +
@@ -356,7 +373,10 @@ const file_transport_internet_finalmask_noise_config_proto_rawDesc = "" +
 	"\tdelay_min\x18\x06 \x01(\x03R\bdelayMin\x12\x1b\n" +
 	"\tdelay_max\x18\a \x01(\x03R\bdelayMax\x12\x10\n" +
 	"\x03gen\x18\b \x01(\tR\x03gen\x12L\n" +
-	"\bsegments\x18\t \x03(\v20.xray.transport.internet.finalmask.noise.SegmentR\bsegments\"\x9f\x01\n" +
+	"\bsegments\x18\t \x03(\v20.xray.transport.internet.finalmask.noise.SegmentR\bsegments\x12\x1b\n" +
+	"\tcount_min\x18\n" +
+	" \x01(\x03R\bcountMin\x12\x1b\n" +
+	"\tcount_max\x18\v \x01(\x03R\bcountMax\"\x9f\x01\n" +
 	"\x06Config\x12\x1b\n" +
 	"\treset_min\x18\x01 \x01(\x03R\bresetMin\x12\x1b\n" +
 	"\treset_max\x18\x02 \x01(\x03R\bresetMax\x12C\n" +

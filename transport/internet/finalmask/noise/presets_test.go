@@ -1,6 +1,7 @@
 package noise
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/hex"
 	"net"
@@ -148,13 +149,86 @@ func TestSendNoiseRuns(t *testing.T) {
 	}
 }
 
+func TestSendNoiseCount(t *testing.T) {
+	send := func(t *testing.T, items ...*Item) [][]byte {
+		t.Helper()
+		raw := &fakePacketConn{}
+		conn, err := NewConnClient(&Config{Items: items}, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := conn.WriteTo([]byte("data"), &net.UDPAddr{Port: 1}); err != nil {
+			t.Fatal(err)
+		}
+		sent := raw.packets()
+		if string(sent[len(sent)-1]) != "data" {
+			t.Fatalf("the last packet is %x", sent[len(sent)-1])
+		}
+		return sent[:len(sent)-1]
+	}
+
+	t.Run("repeats with new content", func(t *testing.T) {
+		for _, item := range []*Item{
+			{Gen: GenSTUN},
+			{Gen: GenSIP},
+			{Gen: GenQUICInit},
+			{Gen: GenQUIC, RandMin: 5, RandMax: 5, RandRangeMax: 255},
+			{RandMin: 30, RandMax: 30, RandRangeMax: 255},
+			{Segments: []*Segment{{Kind: Segment_COUNTER}}},
+		} {
+			item.CountMin, item.CountMax = 4, 4
+			seen := make(map[string]bool)
+			sent := send(t, item)
+			for _, p := range sent {
+				seen[string(p)] = true
+			}
+			if len(sent) != 4 || len(seen) != 4 {
+				t.Errorf("%v: %d packets, %d of them different, want 4", item, len(sent), len(seen))
+			}
+		}
+	})
+
+	t.Run("literal", func(t *testing.T) {
+		sent := send(t, &Item{Packet: []byte("a"), CountMin: 3, CountMax: 3}, &Item{Packet: []byte("b")})
+		if got := string(bytes.Join(sent, nil)); got != "aaab" {
+			t.Errorf("sent %q, want aaab", got)
+		}
+	})
+
+	t.Run("one stream", func(t *testing.T) {
+		for _, gen := range []string{GenRTP, GenSRTP} {
+			for count, want := range map[int64]int{0: 3, 1: 3, 2: 3, 3: 3, 5: 5, 50: 50} {
+				sent := send(t, &Item{Gen: gen, CountMin: count, CountMax: count})
+				if len(sent) != want {
+					t.Errorf("%s count %d: %d packets, want %d", gen, count, len(sent), want)
+				}
+				for i, p := range sent {
+					if string(p[8:12]) != string(sent[0][8:12]) || binary.BigEndian.Uint16(p[2:]) != binary.BigEndian.Uint16(sent[0][2:])+uint16(i) {
+						t.Errorf("%s count %d: packet %d is not the next of the stream", gen, count, i)
+					}
+				}
+			}
+		}
+	})
+
+	t.Run("range", func(t *testing.T) {
+		seen := make(map[int]bool)
+		for range 200 {
+			seen[len(send(t, &Item{Packet: []byte("a"), CountMin: 2, CountMax: 4}))] = true
+		}
+		if len(seen) != 3 || !seen[2] || !seen[3] || !seen[4] {
+			t.Errorf("a count of 2-4 sent these numbers of packets: %v", seen)
+		}
+	})
+}
+
 func TestIsGenerator(t *testing.T) {
 	for _, name := range []string{GenQUIC, GenQUICv1, GenQUICInit, GenSTUN, GenSIP, GenRTP, GenSRTP} {
 		if !IsGenerator(name) {
 			t.Errorf("IsGenerator(%q) = false, want true", name)
 		}
-		if len(generateRun(name)) == 0 {
-			t.Errorf("generateRun(%q) = nothing, want a packet", name)
+		if stream := name == GenRTP || name == GenSRTP; stream && len(generateRun(name, 1)) == 0 || !stream && generate(name) == nil {
+			t.Errorf("%q made no packet", name)
 		}
 	}
 	for _, name := range []string{"", "none", "random", "QUIC", "quicinit2"} {
