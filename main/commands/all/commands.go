@@ -21,6 +21,7 @@ var Commands = []*base.Command{
 	cmdX25519,
 	// cmdEd25519,
 	cmdWG,
+	cmdMasque,
 	cmdMLDSA65,
 	cmdMLKEM768,
 	cmdVLESSEnc,

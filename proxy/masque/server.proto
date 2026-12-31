@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package xray.proxy.masque;
+option csharp_namespace = "Xray.Proxy.Masque";
+option go_package = "github.com/GFW-knocker/Xray-core/proxy/masque";
+option java_package = "com.xray.proxy.masque";
+option java_multiple_files = true;
+
+import "common/protocol/user.proto";
+
+// Account is a client of the inbound. The key is all there is to it: the client
+// proves that it holds the private half in the TLS handshake.
+message Account {
+  // The P-256 public key as base64 of its SubjectPublicKeyInfo, or as PEM.
+  string public_key = 1;
+}
+
+// ServerConfig is the inbound, the other end of what Config describes.
+//
+// It is in a file of its own so that nothing about the outbound changes with it.
+// The TLS of the connection comes from streamSettings here too, but may be left
+// out: then the certificate is made from private_key, as clients pin the key.
+message ServerConfig {
+  // PEM of the P-256 private key that the server is known by. It is not used when
+  // streamSettings brings certificates.
+  string private_key = 1;
+
+  // The addresses that every client is given. They can all have the same ones, as
+  // each tunnel ends in a network stack of its own.
+  repeated string address = 2;
+
+  repeated xray.common.protocol.User users = 3;
+
+  int32 mtu = 4;
+
+  // Which carriers to listen for: HTTP/3 on the UDP port and HTTP/2 on the TCP port.
+  bool h3 = 5;
+  bool h2 = 6;
+}

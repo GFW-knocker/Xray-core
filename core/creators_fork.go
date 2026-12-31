@@ -15,10 +15,11 @@ import (
 // GFW-knocker: what this fork adds to the tables in creators.go and
 // transports.go. jtrojan is not here, it builds an ordinary trojan client.
 //
-// masque is the fork's own outbound. Upstream's masque, a client, a server and
+// masque is the fork's own, both the outbound and the inbound. Upstream's masque, a client, a server and
 // a transport under the same name, is not part of this fork.
 func init() {
 	ProxyInbounds[serial.GetMessageType((*mvlessinbound.Config)(nil))] = inboundCreator(mvlessinbound.New)
+	ProxyInbounds[serial.GetMessageType((*masque.ServerConfig)(nil))] = inboundCreator(masque.NewServer)
 
 	ProxyOutbounds[serial.GetMessageType((*mvlessoutbound.Config)(nil))] = outboundCreator(mvlessoutbound.New)
 	ProxyOutbounds[serial.GetMessageType((*jvlessoutbound.Config)(nil))] = outboundCreator(jvlessoutbound.New)
