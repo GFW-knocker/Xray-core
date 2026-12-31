@@ -119,7 +119,5 @@ func stillQueued(fd int) bool {
 	}
 	var mem [unix.SK_MEMINFO_VARS]uint32
 	size := uint32(unsafe.Sizeof(mem))
-	_, _, errno := unix.Syscall6(unix.SYS_GETSOCKOPT, uintptr(fd), unix.SOL_SOCKET, unix.SO_MEMINFO,
-		uintptr(unsafe.Pointer(&mem)), uintptr(unsafe.Pointer(&size)), 0)
-	return errno == 0 && mem[unix.SK_MEMINFO_WMEM_ALLOC] > 0
+	return getMeminfo(fd, unsafe.Pointer(&mem), &size) == 0 && mem[unix.SK_MEMINFO_WMEM_ALLOC] > 0
 }
