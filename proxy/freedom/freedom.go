@@ -447,12 +447,19 @@ func (h *Handler) Process(ctx context.Context, link *buf.Link) error {
 	ctx, cancel := context.WithCancel(ctx)
 	timer := signal.CancelAfterInactivity(ctx, cancel, plcy.Timeouts.ConnectionIdle)
 
+	var rewriter *hostRewriter
+	if destination.Network == net.Network_TCP && h.config.Fragment.GetFakeHost2() {
+		rewriter = newHostRewriter(ctx, conn, h.config.Fragment)
+	}
+
 	requestDone := func() error {
 		defer timer.SetTimeout(plcy.Timeouts.DownlinkOnly)
 
 		var writer buf.Writer
 		if destination.Network == net.Network_TCP {
-			if h.config.Fragment != nil {
+			if rewriter != nil {
+				writer = rewriter
+			} else if h.config.Fragment != nil {
 				errors.LogDebug(ctx, "FRAGMENT", h.config.Fragment.PacketsFrom, h.config.Fragment.PacketsTo, h.config.Fragment.LengthMin, h.config.Fragment.LengthMax,
 					h.config.Fragment.IntervalMin, h.config.Fragment.IntervalMax, h.config.Fragment.MaxSplitMin, h.config.Fragment.MaxSplitMax,
 					"emptyRecordMinor", h.config.Fragment.EmptyRecordMinor)
@@ -481,12 +488,27 @@ func (h *Handler) Process(ctx context.Context, link *buf.Link) error {
 		if err := buf.Copy(input, writer, buf.UpdateActivity(timer)); err != nil {
 			return errors.New("failed to process request").Base(err)
 		}
+		if rewriter != nil {
+			return rewriter.Flush()
+		}
 
 		return nil
 	}
 
 	responseDone := func() error {
 		defer timer.SetTimeout(plcy.Timeouts.UplinkOnly)
+		if rewriter != nil {
+			mb, err := rewriter.ReadFirst()
+			if err != nil {
+				return errors.New("failed to process response").Base(err)
+			}
+			if !mb.IsEmpty() {
+				timer.Update()
+				if err := output.WriteMultiBuffer(mb); err != nil {
+					return errors.New("failed to process response").Base(err)
+				}
+			}
+		}
 		if destination.Network == net.Network_TCP && useSplice.Load() && proxy.IsRAWTransportWithoutSecurity(conn) { // it would be tls conn in special use case of MITM, we need to let link handle traffic
 			return proxy.CopyRawConnIfExist(ctx, conn, output, timer)
 		}

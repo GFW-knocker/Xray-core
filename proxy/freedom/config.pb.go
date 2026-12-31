@@ -137,8 +137,12 @@ type Fragment struct {
 	BatchMin         uint64 `protobuf:"varint,14,opt,name=batch_min,json=batchMin,proto3" json:"batch_min,omitempty"`
 	BatchMax         uint64 `protobuf:"varint,15,opt,name=batch_max,json=batchMax,proto3" json:"batch_max,omitempty"`
 	EmptyRecordMinor uint32 `protobuf:"varint,16,opt,name=empty_record_minor,json=emptyRecordMinor,proto3" json:"empty_record_minor,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Absolute request targets, with host1_domain as the Host of the requests.
+	FakeHost2 bool `protobuf:"varint,17,opt,name=fake_host2,json=fakeHost2,proto3" json:"fake_host2,omitempty"`
+	// Path of the request sent before the others, none if empty.
+	FirstRequest  string `protobuf:"bytes,18,opt,name=first_request,json=firstRequest,proto3" json:"first_request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Fragment) Reset() {
@@ -281,6 +285,20 @@ func (x *Fragment) GetEmptyRecordMinor() uint32 {
 		return x.EmptyRecordMinor
 	}
 	return 0
+}
+
+func (x *Fragment) GetFakeHost2() bool {
+	if x != nil {
+		return x.FakeHost2
+	}
+	return false
+}
+
+func (x *Fragment) GetFirstRequest() string {
+	if x != nil {
+		return x.FirstRequest
+	}
+	return ""
 }
 
 type Noise struct {
@@ -679,7 +697,7 @@ const file_proxy_freedom_config_proto_rawDesc = "" +
 	"\n" +
 	"\x1aproxy/freedom/config.proto\x12\x12xray.proxy.freedom\x1a!common/protocol/server_spec.proto\x1a\x1ftransport/internet/config.proto\x1a\x15common/net/port.proto\x1a\x18common/net/network.proto\x1a\x1bcommon/geodata/geodat.proto\x1a\x14common/log/log.proto\"S\n" +
 	"\x13DestinationOverride\x12<\n" +
-	"\x06server\x18\x01 \x01(\v2$.xray.common.protocol.ServerEndpointR\x06server\"\xa9\x04\n" +
+	"\x06server\x18\x01 \x01(\v2$.xray.common.protocol.ServerEndpointR\x06server\"\xed\x04\n" +
 	"\bFragment\x12!\n" +
 	"\fpackets_from\x18\x01 \x01(\x04R\vpacketsFrom\x12\x1d\n" +
 	"\n" +
@@ -700,7 +718,10 @@ const file_proxy_freedom_config_proto_rawDesc = "" +
 	"\fhost2_domain\x18\r \x01(\tR\vhost2Domain\x12\x1b\n" +
 	"\tbatch_min\x18\x0e \x01(\x04R\bbatchMin\x12\x1b\n" +
 	"\tbatch_max\x18\x0f \x01(\x04R\bbatchMax\x12,\n" +
-	"\x12empty_record_minor\x18\x10 \x01(\rR\x10emptyRecordMinor\"\xec\x01\n" +
+	"\x12empty_record_minor\x18\x10 \x01(\rR\x10emptyRecordMinor\x12\x1d\n" +
+	"\n" +
+	"fake_host2\x18\x11 \x01(\bR\tfakeHost2\x12#\n" +
+	"\rfirst_request\x18\x12 \x01(\tR\ffirstRequest\"\xec\x01\n" +
 	"\x05Noise\x12\x1d\n" +
 	"\n" +
 	"length_min\x18\x01 \x01(\x04R\tlengthMin\x12\x1d\n" +

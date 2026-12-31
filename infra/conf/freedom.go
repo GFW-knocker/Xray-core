@@ -111,6 +111,39 @@ type Fragment struct {
 	Host2_header string      `json:"host2_header"`
 	Host2_domain string      `json:"host2_domain"`
 	MaxSplit     *Int32Range `json:"maxSplit"`
+	FirstRequest string      `json:"firstRequest"`
+}
+
+// defaultFirstRequest is the path requested when "firstRequest" is absent.
+const defaultFirstRequest = "/cdn-cgi/trace"
+
+// buildFakeHost2 is for "packets": "fakehost2", which needs "host1_domain" and
+// has "firstRequest" as its only other option. The rest is ignored, so that a
+// config for "fakehost" works with it too.
+func (f *Fragment) buildFakeHost2() (*freedom.Fragment, error) {
+	valid := func(s string) bool {
+		return strings.IndexFunc(s, func(r rune) bool { return r <= ' ' || r > '~' }) < 0
+	}
+	if f.Host1_domain == "" {
+		return nil, errors.New(`"packets": "fakehost2" needs "host1_domain"`)
+	}
+	if !valid(f.Host1_domain) || strings.ContainsAny(f.Host1_domain, "/@?#") {
+		return nil, errors.New("invalid host1_domain: ", f.Host1_domain)
+	}
+	first := f.FirstRequest
+	switch {
+	case first == "":
+		first = defaultFirstRequest
+	case strings.EqualFold(first, "none"):
+		first = ""
+	case !strings.HasPrefix(first, "/") || !valid(first):
+		return nil, errors.New(`"firstRequest" must be a path or "none": `, first)
+	}
+	return &freedom.Fragment{
+		FakeHost2:    true,
+		Host1Domain:  f.Host1_domain,
+		FirstRequest: first,
+	}, nil
 }
 
 type Noise struct {
@@ -194,7 +227,13 @@ func (c *FreedomConfig) Build() (proto.Message, error) {
 		return nil, errors.New("unsupported domain strategy: ", targetStrategy)
 	}
 
-	if c.Fragment != nil {
+	if c.Fragment != nil && strings.EqualFold(c.Fragment.Packets, "fakehost2") {
+		fragment, err := c.Fragment.buildFakeHost2()
+		if err != nil {
+			return nil, err
+		}
+		config.Fragment = fragment
+	} else if c.Fragment != nil {
 		config.Fragment = new(freedom.Fragment)
 		var err, err2 error
 

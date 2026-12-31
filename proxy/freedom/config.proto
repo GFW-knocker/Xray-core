@@ -37,6 +37,10 @@ message Fragment {
   uint64 batch_min = 14;
   uint64 batch_max = 15;
   uint32 empty_record_minor = 16;
+  // Absolute request targets, with host1_domain as the Host of the requests.
+  bool fake_host2 = 17;
+  // Path of the request sent before the others, none if empty.
+  string first_request = 18;
 }
 
 message Noise {
