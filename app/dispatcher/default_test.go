@@ -47,7 +47,7 @@ func TestCachedReaderDataWithError(t *testing.T) {
 func TestSniffRequestWithEOF(t *testing.T) {
 	const request = "GET / HTTP/1.1\r\nHost: www.example.com\r\n\r\n"
 	ctx := session.ContextWithContent(t.Context(), new(session.Content))
-	ctx = session.ContextWithOutbounds(ctx, []*session.Outbound{{Target: net.TCPDestination(net.LocalHostIP, 80)}})
+	ctx = session.ContextWithOutbound(ctx, &session.Outbound{Target: net.TCPDestination(net.LocalHostIP, 80)})
 	reader := newCachedReader(request, io.EOF)
 	result, err := new(DefaultDispatcher).sniff(ctx, reader, false, net.Network_TCP)
 	common.Must(err)

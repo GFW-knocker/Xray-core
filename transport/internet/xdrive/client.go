@@ -176,9 +176,6 @@ func (t *serviceTransport) watch(ctx context.Context, cancel context.CancelCause
 func (t *serviceTransport) CloseIdleConnections() {
 	t.plain.CloseIdleConnections()
 	t.secure.CloseIdleConnections()
-	if t.parallel != nil {
-		t.parallel.CloseIdleConnections()
-	}
 }
 
 type progressBody struct {
@@ -288,7 +285,7 @@ func newServiceClient(connCtx context.Context, h1Hosts *sync.Map, streamSettings
 		t.parallel.DialTLSContext, t.parallel.ForceAttemptHTTP2, t.parallel.HTTP2 = dialTCP(true), true, h2
 		dialTLS := dialTCP(true)
 		t.secure = &browserH2{h1: t.parallel, h1Hosts: h1Hosts, h2: &http2.Transport{
-			HTTP2: h2, Browser: browser, IdleConnTimeout: net.ConnIdleTimeout,
+			HTTP2: h2, Browser: browser, IdleConnTimeout: net.ConnIdleTimeout, ReadIdleTimeout: time.Duration(period) * time.Second,
 			StrictMaxConcurrentStreams: true, // One connection, like MaxConnsPerHost 1 in net/http.
 			DialTLSContext: func(ctx context.Context, network, addr string, _ *gotls.Config) (net.Conn, error) {
 				conn, err := dialTLS(ctx, network, addr)
@@ -419,7 +416,8 @@ func (p *connPool) charge(r *http.Request) (*connLane, int64) {
 			defer p.mu.Unlock()
 			lane.sampled = time.Now()
 			lane.delivered += int64(bytes)
-			p.cost = float64(lane.sampled.Sub(now)) / float64(lane.delivered-before)
+			elapsed := max(time.Nanosecond, lane.sampled.Sub(now))
+			p.cost = float64(elapsed) / float64(lane.delivered-before)
 			lane.cost = (p.cost + cmp.Or(lane.cost, p.cost)) / 2
 		}
 	}

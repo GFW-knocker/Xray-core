@@ -68,7 +68,7 @@ func TestFirstPayloadWithError(t *testing.T) {
 		}
 		payload := iotest.DataErrReader(io.MultiReader(strings.NewReader(c.payload), iotest.ErrReader(c.err)))
 		answerReader, answerWriter := pipe.New(pipe.WithoutSizeLimit())
-		ctx := session.ContextWithOutbounds(t.Context(), []*session.Outbound{{Target: target}})
+		ctx := session.ContextWithOutbound(t.Context(), &session.Outbound{Target: target})
 		_, _, err := handler.process(ctx, &buf.Link{
 			Reader: &buf.TimeoutWrapperReader{Reader: buf.NewReader(payload)},
 			Writer: answerWriter,

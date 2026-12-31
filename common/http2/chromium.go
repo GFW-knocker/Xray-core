@@ -1,6 +1,9 @@
 package http2
 
 import (
+	"encoding/binary"
+	"time"
+
 	"github.com/GFW-knocker/Xray-core/common/http2/httpcommon"
 	"github.com/GFW-knocker/Xray-core/common/http2/httpsfv"
 )
@@ -20,7 +23,32 @@ const (
 	chromiumStreamWindow      = 6 << 20
 	chromiumConnWindow        = 15 << 20
 	chromiumMaxHeaderListSize = 256 << 10
+
+	chromiumMaxUpdateDelay = 5 * time.Second  // kDefaultTimeToBufferSmallWindowUpdates
+	chromiumAtRiskOfLoss   = 10 * time.Second // kSpdyDefaultConnectionAtRiskOfLossSeconds
+	chromiumHungInterval   = 10 * time.Second // kHungIntervalSeconds
 )
+
+// prefacePing is how Chromium finds dead connections, it has no PING in silence. When nothing has been read for a while,
+// a PING goes with the next HEADERS or DATA. A ReadIdleTimeout replaces it, a negative one turns PING off. cc.wmu is held.
+func (cc *ClientConn) prefacePing() {
+	last := cc.lastRead.Load()
+	if cc.t.Browser != Chromium || cc.readIdleTimeout != 0 || cc.pingInFlight.Load() || time.Now().UnixNano()-last <= int64(chromiumAtRiskOfLoss) {
+		return
+	}
+	cc.pingInFlight.Store(true)
+	cc.pingID++
+	var data [8]byte
+	binary.BigEndian.PutUint64(data[:], cc.pingID)
+	cc.fr.WritePing(false, data)
+	cc.bw.Flush()
+	time.AfterFunc(chromiumHungInterval, func() {
+		if cc.lastRead.Load() == last {
+			cc.closeForLostPing()
+		}
+		cc.pingInFlight.Store(false)
+	})
+}
 
 // urgency returns u of the priority header, or def if there is none.
 func urgency(header string, def int64) int64 {
@@ -61,15 +89,19 @@ func (conf *http2Config) defaultConnWindow(window int32) {
 
 // hold is how much of the window of a stream or the connection is kept before it is given back, 0 is as x/net has it.
 func (t *Transport) hold(window int32, conn bool) int32 {
+	var hold int32
 	switch t.Browser {
 	case Chromium:
-		return chromiumHold(window)
+		hold = chromiumHold(window)
 	case Firefox:
-		return firefoxHold(window)
+		hold = firefoxHold(window)
 	case Safari:
-		return safariHold(window, conn)
+		hold = safariHold(window, conn)
 	}
-	return 0
+	if t.MaxWindowUpdate > 0 {
+		hold = min(hold, t.MaxWindowUpdate)
+	}
+	return hold
 }
 
 // chromiumSettings returns the settings in the order of Chromium. MAX_FRAME_SIZE is only there if it is not the default.

@@ -78,7 +78,7 @@ func TestClientFirstPayloadWithError(t *testing.T) {
 			policyManager: &policy.Instance{},
 		}
 		// the server closes without an answer, so an error is expected here
-		_ = o.Process(session.ContextWithOutbounds(t.Context(), []*session.Outbound{{Target: target}}), &buf.Link{
+		_ = o.Process(session.ContextWithOutbound(t.Context(), &session.Outbound{Target: target}), &buf.Link{
 			Reader: &firstRead{data: "hello", err: c.err},
 			Writer: buf.Discard,
 		})

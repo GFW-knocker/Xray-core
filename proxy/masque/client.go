@@ -373,15 +373,16 @@ func (h *Handler) resolveDomain(host string, strategy Config_DomainStrategy, loo
 	return got[dice.Roll(len(got))], nil
 }
 
+func (h *Handler) Name() string {
+	return "masque"
+}
+
 // Process implements proxy.Outbound.Process.
 func (h *Handler) Process(ctx context.Context, link *buf.Link) error {
-	outbounds := session.OutboundsFromContext(ctx)
-	ob := outbounds[len(outbounds)-1]
+	ob := session.OutboundFromContext(ctx)
 	if !ob.Target.IsValid() {
 		return errors.New("target not specified")
 	}
-	ob.Name = "masque"
-	ob.CanSpliceCopy = 3
 
 	tunnel, err := h.session(ctx)
 	if err != nil {
@@ -441,7 +442,8 @@ func (h *Handler) Process(ctx context.Context, link *buf.Link) error {
 			resolve: func(host string) (net.IP, error) {
 				return h.resolveRemote(ctx, host)
 			},
-			dest: gonet.UDPAddrFromAddrPort(addrPort),
+			dest:     gonet.UDPAddrFromAddrPort(addrPort),
+			dialAddr: ob.Target.Address,
 		}
 		reader = packets
 		writer = packets
@@ -473,6 +475,9 @@ type udpConn struct {
 	net.PacketConn
 	resolve func(host string) (net.IP, error)
 	dest    *gonet.UDPAddr
+	// what dest was given as: replies from it carry this, for the caller may only
+	// know the domain that sniffing put there (upstream #7823)
+	dialAddr net.Address
 }
 
 func (c *udpConn) ReadMultiBuffer() (buf.MultiBuffer, error) {
@@ -486,8 +491,12 @@ func (c *udpConn) ReadMultiBuffer() (buf.MultiBuffer, error) {
 	b.Resize(0, int32(n))
 
 	from := addr.(*gonet.UDPAddr)
+	source := c.dialAddr
+	if source == nil || !from.IP.Equal(c.dest.IP) {
+		source = net.IPAddress(from.IP)
+	}
 	b.UDP = &net.Destination{
-		Address: net.IPAddress(from.IP),
+		Address: source,
 		Port:    net.Port(from.Port),
 		Network: net.Network_UDP,
 	}

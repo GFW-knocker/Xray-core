@@ -49,7 +49,7 @@ func processHandler(t *testing.T, edge *routingEdge) *Handler {
 
 // contextForTarget builds the session context an outbound is dispatched with.
 func contextForTarget(ctx context.Context, target xnet.Destination) context.Context {
-	return session.ContextWithOutbounds(ctx, []*session.Outbound{{Target: target}})
+	return session.ContextWithOutbound(ctx, &session.Outbound{Target: target})
 }
 
 // The whole outbound, end to end: bytes handed to Process have to come out of a

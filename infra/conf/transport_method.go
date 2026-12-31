@@ -802,6 +802,7 @@ func readFileOrString(f string, s []string) ([]byte, error) {
 }
 
 type XDriveConfig struct {
+	Endpoint          string          `json:"endpoint"`
 	RemoteFolder      string          `json:"remoteFolder"`
 	Service           string          `json:"service"`
 	Secrets           []string        `json:"secrets"`
@@ -816,26 +817,37 @@ type XDriveConfig struct {
 	Template          json.RawMessage `json:"template"`
 	S3                *XDriveS3Config `json:"s3"`
 	Xmux              XmuxConfig      `json:"xmux"`
+	DB                *XDriveDBConfig `json:"db"`
 
 	// set by StreamConfig when "alpn" is ["h3"]
 	h3 bool
 }
 
+type XDriveDBConfig struct {
+	Prefix          string `json:"prefix"`
+	AutoCreateTable *bool  `json:"autoCreateTable"`
+	DeleteBatchSize uint32 `json:"deleteBatchSize"`
+	PrefetchCount   uint32 `json:"prefetchCount"`
+	PrefetchBytes   uint32 `json:"prefetchBytes"`
+	DisablePrefetch bool   `json:"disablePrefetch"`
+	MaxOpenConns    uint32 `json:"maxOpenConns"`
+	MaxIdleConns    uint32 `json:"maxIdleConns"`
+}
+
 type XDriveS3Config struct {
-	Endpoint  string `json:"endpoint"`
-	Region    string `json:"region"`
-	Bucket    string `json:"bucket"`
-	PathStyle *bool  `json:"pathStyle"`
+	Prefix string `json:"prefix"`
+	Region string `json:"region"`
+
+	xdriveS3Legacy
 }
 
 // Build implements Buildable.
 func (c *XDriveConfig) Build() (proto.Message, error) {
+	if err := c.convertLegacy(); err != nil {
+		return nil, err
+	}
 	switch c.Service {
 	case "local":
-	case "Google Drive":
-		errors.PrintDeprecatedFeatureWarning(`"service": "Google Drive"`, `"service": "google-drive"`)
-		c.Service = "google-drive"
-		fallthrough
 	case "google-drive":
 		if len(c.Secrets) != 3 {
 			return nil, errors.New("Google Drive needs 3 secrets in order of ClientID, ClientSecret, RefreshToken")
@@ -844,12 +856,9 @@ func (c *XDriveConfig) Build() (proto.Message, error) {
 		if len(c.Template) == 0 {
 			return nil, errors.New(`service "template" needs a "template" object`)
 		}
-	case "s3":
-		if c.S3 == nil {
-			return nil, errors.New(`service "s3" needs an "s3" object`)
-		}
+	case "s3", "db":
 	default:
-		return nil, errors.New(`unknown "service": "`, c.Service, `", use "google-drive", "template", "s3" or "local"`)
+		return nil, errors.New(`unknown "service": "`, c.Service, `", use "google-drive", "template", "s3", "db" or "local"`)
 	}
 	if c.Xmux.MaxConnections.To > 0 && c.Xmux.MaxConcurrency.To > 0 {
 		return nil, errors.New("maxConnections cannot be specified together with maxConcurrency")
@@ -866,8 +875,14 @@ func (c *XDriveConfig) Build() (proto.Message, error) {
 		c.Xmux.HMaxReusableSecs.From = 1800
 		c.Xmux.HMaxReusableSecs.To = 3000
 	}
+	endpoint := c.Endpoint
+	if endpoint == "" {
+		endpoint = c.RemoteFolder
+	} else if c.RemoteFolder != "" && c.RemoteFolder != endpoint {
+		return nil, errors.New("conflicting XDRIVE endpoint and remoteFolder")
+	}
 	config := &xdrive.Config{
-		RemoteFolder:      c.RemoteFolder,
+		Endpoint:          endpoint,
 		Service:           c.Service,
 		Secrets:           c.Secrets,
 		SegmentBytes:      c.SegmentBytes,
@@ -889,13 +904,27 @@ func (c *XDriveConfig) Build() (proto.Message, error) {
 		},
 	}
 	if c.Service == "s3" {
-		config.S3 = &xdrive.S3Config{
-			Endpoint:  c.S3.Endpoint,
-			Region:    c.S3.Region,
-			Bucket:    c.S3.Bucket,
-			PathStyle: c.S3.PathStyle == nil || *c.S3.PathStyle,
+		if c.S3 != nil {
+			config.S3 = &xdrive.S3Config{Prefix: c.S3.Prefix, Region: c.S3.Region}
 		}
 		if err := xdrive.ValidateS3Config(config); err != nil {
+			return nil, err
+		}
+	}
+	if c.Service == "db" {
+		if d := c.DB; d != nil {
+			config.Db = &xdrive.DBConfig{
+				Prefix:          d.Prefix,
+				AutoCreateTable: d.AutoCreateTable,
+				DeleteBatchSize: d.DeleteBatchSize,
+				PrefetchCount:   d.PrefetchCount,
+				PrefetchBytes:   d.PrefetchBytes,
+				DisablePrefetch: d.DisablePrefetch,
+				MaxOpenConns:    d.MaxOpenConns,
+				MaxIdleConns:    d.MaxIdleConns,
+			}
+		}
+		if err := xdrive.ValidateDBConfig(config); err != nil {
 			return nil, err
 		}
 	}
