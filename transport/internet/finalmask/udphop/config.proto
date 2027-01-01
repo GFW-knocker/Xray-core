@@ -20,5 +20,14 @@ message Config {
   bool packet_local = 9;
   int64 packets_min = 10;
   int64 packets_max = 11;
+  // packet_local also moves on after packets_received_min..packets_received_max
+  // datagrams have arrived since the last move, on any port. 0 turns it off.
+  int64 packets_received_min = 12;
+  int64 packets_received_max = 13;
+  // When nothing has arrived for resend_after_min..resend_after_max
+  // milliseconds since the last datagram was sent, packet_local sends that one
+  // again from a fresh port. 0 turns it off.
+  int64 resend_after_min = 14;
+  int64 resend_after_max = 15;
 }
 

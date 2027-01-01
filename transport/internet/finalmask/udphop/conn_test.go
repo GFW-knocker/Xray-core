@@ -3,7 +3,9 @@ package udphop
 import (
 	"context"
 	gonet "net"
+	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/GFW-knocker/Xray-core/common/net"
@@ -246,4 +248,300 @@ func TestPacketLocalThroughAnotherOutbound(t *testing.T) {
 			t.Errorf("dial %d went to %v, want %v", i, got, want)
 		}
 	}
+}
+
+// memPort is a local port without a socket, for tests on a fake clock.
+type memPort struct {
+	net.PacketConn // nil: only what is below gets called
+	in             chan byte
+	closed         chan struct{}
+	sent           []memSent
+}
+
+type memSent struct {
+	b  byte
+	at time.Time
+}
+
+func (p *memPort) ReadFrom(b []byte) (int, net.Addr, error) {
+	select {
+	case v := <-p.in:
+		b[0] = v
+		return 1, &gonet.UDPAddr{}, nil
+	case <-p.closed:
+		return 0, nil, gonet.ErrClosed
+	}
+}
+
+func (p *memPort) WriteTo(b []byte, _ net.Addr) (int, error) {
+	p.sent = append(p.sent, memSent{b[0], time.Now()})
+	return len(b), nil
+}
+
+func (p *memPort) Close() error                     { close(p.closed); return nil }
+func (p *memPort) SetDeadline(time.Time) error      { return nil }
+func (p *memPort) SetReadDeadline(time.Time) error  { return nil }
+func (p *memPort) SetWriteDeadline(time.Time) error { return nil }
+
+// memHop is a packet_local connection on memPorts. ports grows by one with
+// every port that is opened.
+func memHop(t *testing.T, c *Config) (hop *udpHopConn, ports *[]*memPort) {
+	t.Helper()
+	ports = new([]*memPort)
+	dialer := &internet.MaskDialer{
+		DialUDP: func(context.Context, net.Destination) (net.PacketConn, net.Addr, error) {
+			p := &memPort{in: make(chan byte), closed: make(chan struct{})}
+			*ports = append(*ports, p)
+			return p, &gonet.UDPAddr{IP: gonet.IPv4(127, 0, 0, 1), Port: 1}, nil
+		},
+	}
+	c.PacketLocal, c.IntervalMin, c.IntervalMax = true, 30, 30
+	dest := net.UDPDestination(net.LocalHostIP, 1)
+	pc, err := NewUDPHopConn(t.Context(), c, &dest, dialer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pc.(*udpHopConn), ports
+}
+
+func send(t *testing.T, c *udpHopConn) {
+	t.Helper()
+	if _, err := c.WriteTo([]byte{1}, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func receive(t *testing.T, c *udpHopConn, p *memPort) {
+	t.Helper()
+	p.in <- 2
+	if n, _, err := c.ReadFrom(make([]byte, 8)); n != 1 || err != nil {
+		t.Fatalf("read: n=%d err=%v", n, err)
+	}
+}
+
+// openPorts lists which ports, by order of opening, are not closed.
+func openPorts(ports []*memPort) (open []int) {
+	for i, p := range ports {
+		select {
+		case <-p.closed:
+		default:
+			open = append(open, i)
+		}
+	}
+	return
+}
+
+// Datagrams received count on all ports together, and what is sent next leaves
+// from a new port once they reach the limit.
+func TestPacketLocalReceivedLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, ports := memHop(t, &Config{PacketsMin: 100, PacketsMax: 100, PacketsReceivedMin: 4, PacketsReceivedMax: 4})
+		defer c.Close()
+
+		send(t, c)
+		for range 3 {
+			receive(t, c, (*ports)[0])
+		}
+		send(t, c)
+		if len(*ports) != 1 {
+			t.Fatalf("%d ports after 3 received, want 1", len(*ports))
+		}
+		receive(t, c, (*ports)[0])
+		if len(*ports) != 1 {
+			t.Fatal("receiving alone opened a port")
+		}
+		send(t, c)
+		if len(*ports) != 2 {
+			t.Fatalf("%d ports after 4 received, want 2", len(*ports))
+		}
+		// the count starts anew, and the older port still adds to it
+		receive(t, c, (*ports)[0])
+		receive(t, c, (*ports)[1])
+		receive(t, c, (*ports)[0])
+		send(t, c)
+		if len(*ports) != 2 {
+			t.Fatalf("%d ports after 3 more received, want 2", len(*ports))
+		}
+		receive(t, c, (*ports)[1])
+		send(t, c)
+		if len(*ports) != 3 {
+			t.Fatalf("%d ports after 4 more received, want 3", len(*ports))
+		}
+	})
+}
+
+// The limit on what is sent still applies beside it.
+func TestPacketLocalReceivedLimitKeepsSentLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, ports := memHop(t, &Config{PacketsMin: 2, PacketsMax: 2, PacketsReceivedMin: 4, PacketsReceivedMax: 4})
+		defer c.Close()
+		for range 5 {
+			send(t, c)
+		}
+		if len(*ports) != 3 {
+			t.Fatalf("%d ports for 5 datagrams, want 3", len(*ports))
+		}
+	})
+}
+
+func TestPacketLocalReceivedLimitOff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, ports := memHop(t, &Config{PacketsMin: 100, PacketsMax: 100})
+		defer c.Close()
+		for range 50 {
+			receive(t, c, (*ports)[0])
+			send(t, c)
+		}
+		if len(*ports) != 1 {
+			t.Fatalf("%d ports without a received limit, want 1", len(*ports))
+		}
+	})
+}
+
+// Quiet ports are closed while nothing is sent, but not the current one, nor
+// the one that received last.
+func TestPacketLocalIdleSweep(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, ports := memHop(t, &Config{PacketsMin: 1, PacketsMax: 1})
+		defer c.Close()
+		for range 6 {
+			send(t, c)
+		}
+		for _, i := range []int{4, 0, 2} {
+			receive(t, c, (*ports)[i])
+			time.Sleep(time.Millisecond)
+		}
+		time.Sleep(packetLocalKeep - time.Second)
+		synctest.Wait()
+		if got := openPorts(*ports); len(got) != 6 {
+			t.Fatalf("open before the keep time: %v, want all 6", got)
+		}
+		time.Sleep(time.Second + packetLocalSweep)
+		synctest.Wait()
+		if got := openPorts(*ports); !slices.Equal(got, []int{2, 5}) {
+			t.Fatalf("open after a quiet time: %v, want [2 5]", got)
+		}
+		time.Sleep(10 * packetLocalKeep)
+		receive(t, c, (*ports)[2])
+
+		// once the current port has the last word, the other one goes too
+		receive(t, c, (*ports)[5])
+		time.Sleep(packetLocalKeep + 2*packetLocalSweep)
+		synctest.Wait()
+		if got := openPorts(*ports); !slices.Equal(got, []int{5}) {
+			t.Fatalf("open in the end: %v, want [5]", got)
+		}
+	})
+}
+
+func sendByte(t *testing.T, c *udpHopConn, b byte) {
+	t.Helper()
+	if _, err := c.WriteTo([]byte{b}, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// wire lists what left each port and when, in milliseconds from start.
+func wire(ports []*memPort, start time.Time) (out [][3]int) {
+	for i, p := range ports {
+		for _, s := range p.sent {
+			out = append(out, [3]int{i, int(s.b), int(s.at.Sub(start).Milliseconds())})
+		}
+	}
+	return
+}
+
+// With no answer, the last datagram leaves again from a new port each time, at
+// doubling distances, and then no more.
+func TestPacketLocalResendsInSilence(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, ports := memHop(t, &Config{PacketsMin: 100, PacketsMax: 100, ResendAfterMin: 300, ResendAfterMax: 300})
+		defer c.Close()
+		start := time.Now()
+		sendByte(t, c, 7)
+		time.Sleep(100 * time.Millisecond)
+		sendByte(t, c, 8)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		want := [][3]int{{0, 7, 0}, {0, 8, 100}, {1, 8, 400}, {2, 8, 1000}, {3, 8, 2200}, {4, 8, 4600}}
+		if got := wire(*ports, start); !slices.Equal(got, want) {
+			t.Fatalf("port, datagram, ms: got %v, want %v", got, want)
+		}
+
+		// still nothing received: a write alone does not start it over
+		sendByte(t, c, 9)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if len(*ports) != 5 {
+			t.Fatalf("%d ports after another write in the same silence, want 5", len(*ports))
+		}
+
+		// an answer does
+		receive(t, c, (*ports)[4])
+		sendByte(t, c, 10)
+		time.Sleep(310 * time.Millisecond)
+		synctest.Wait()
+		if len(*ports) != 6 || len((*ports)[5].sent) != 1 || (*ports)[5].sent[0].b != 10 {
+			t.Fatalf("no resend after an answer and a new write: %v", wire(*ports, start))
+		}
+	})
+}
+
+// What arrived before a write, even in the same instant, is no answer to it.
+// What arrives after it is.
+func TestPacketLocalResendAnswered(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, ports := memHop(t, &Config{PacketsMin: 100, PacketsMax: 100, ResendAfterMin: 300, ResendAfterMax: 300})
+		defer c.Close()
+		for range 20 {
+			sendByte(t, c, 1)
+			time.Sleep(200 * time.Millisecond)
+			receive(t, c, (*ports)[0])
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if len(*ports) != 1 {
+			t.Fatalf("%d ports though every write was answered, want 1", len(*ports))
+		}
+
+		receive(t, c, (*ports)[0])
+		sendByte(t, c, 2) // no time has passed
+		time.Sleep(310 * time.Millisecond)
+		synctest.Wait()
+		if len(*ports) != 2 {
+			t.Fatalf("%d ports, want a resend from a second one", len(*ports))
+		}
+		receive(t, c, (*ports)[1])
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if n := len((*ports)[1].sent); len(*ports) != 2 || n != 1 {
+			t.Fatalf("sent again after the answer: %d ports, %d datagrams on the second", len(*ports), n)
+		}
+	})
+}
+
+func TestPacketLocalResendOff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, ports := memHop(t, &Config{PacketsMin: 100, PacketsMax: 100})
+		defer c.Close()
+		sendByte(t, c, 1)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if len(*ports) != 1 || len((*ports)[0].sent) != 1 {
+			t.Fatalf("sent again without being asked to: %d ports", len(*ports))
+		}
+	})
+}
+
+func TestPacketLocalResendStopsAtClose(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, ports := memHop(t, &Config{PacketsMin: 100, PacketsMax: 100, ResendAfterMin: 300, ResendAfterMax: 300})
+		sendByte(t, c, 1)
+		c.Close()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if len(*ports) != 1 {
+			t.Fatalf("%d ports after Close, want 1", len(*ports))
+		}
+	})
 }

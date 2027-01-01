@@ -1395,11 +1395,13 @@ func (c *Realm) Build() (proto.Message, error) {
 }
 
 type UDPHop struct {
-	Mode        string     `json:"mode"`
-	Interval    Int32Range `json:"interval"`
-	Packets     Int32Range `json:"packets"`
-	RemoteIPs   []string   `json:"remoteIPs"`
-	RemotePorts PortList   `json:"remotePorts"`
+	Mode            string     `json:"mode"`
+	Interval        Int32Range `json:"interval"`
+	Packets         Int32Range `json:"packets"`
+	PacketsReceived Int32Range `json:"packetsReceived"`
+	ResendAfter     Int32Range `json:"resendAfter"` // milliseconds
+	RemoteIPs       []string   `json:"remoteIPs"`
+	RemotePorts     PortList   `json:"remotePorts"`
 }
 
 func (c *UDPHop) Build() (proto.Message, error) {
@@ -1421,7 +1423,10 @@ func (c *UDPHop) Build() (proto.Message, error) {
 	if local && packetLocal {
 		return nil, errors.New("packetLocal and intervalLocal cannot be combined")
 	}
-	packets := c.Packets
+	packets, received := c.Packets, c.PacketsReceived
+	receivedSet := received.From != 0 || received.To != 0
+	resend := c.ResendAfter
+	resendSet := resend.From != 0 || resend.To != 0
 	if packetLocal {
 		// Default from measurements behind a firewall that cuts a 5-tuple's
 		// upstream after ~12-17 datagrams: 4-8 per port worked, 12 did not.
@@ -1431,6 +1436,17 @@ func (c *UDPHop) Build() (proto.Message, error) {
 		if packets.From < 1 || packets.To < packets.From {
 			return nil, errors.New("invalid packets ", packets.From, "-", packets.To)
 		}
+		// Off unless given.
+		if receivedSet && (received.From < 1 || received.To < received.From) {
+			return nil, errors.New("invalid packetsReceived ", received.From, "-", received.To)
+		}
+		if resendSet && (resend.From < 100 || resend.To < resend.From) {
+			return nil, errors.New("invalid resendAfter ", resend.From, "-", resend.To, ": at least 100 ms")
+		}
+	} else if resendSet {
+		return nil, errors.New("resendAfter is only used by mode packetLocal")
+	} else if receivedSet {
+		return nil, errors.New("packetsReceived is only used by mode packetLocal")
 	} else if packets.From != 0 || packets.To != 0 {
 		return nil, errors.New("packets is only used by mode packetLocal")
 	}
@@ -1466,6 +1482,11 @@ func (c *UDPHop) Build() (proto.Message, error) {
 		PacketLocal: packetLocal,
 		PacketsMin:  int64(packets.From),
 		PacketsMax:  int64(packets.To),
+
+		PacketsReceivedMin: int64(received.From),
+		PacketsReceivedMax: int64(received.To),
+		ResendAfterMin:     int64(resend.From),
+		ResendAfterMax:     int64(resend.To),
 	}, nil
 }
 

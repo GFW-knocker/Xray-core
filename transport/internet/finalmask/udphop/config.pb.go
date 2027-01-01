@@ -32,11 +32,20 @@ type Config struct {
 	RemotePorts []uint32               `protobuf:"varint,8,rep,packed,name=remote_ports,json=remotePorts,proto3" json:"remote_ports,omitempty"`
 	// packet_local sends from a fresh local port every packets_min..packets_max
 	// datagrams, while still receiving on the earlier ports.
-	PacketLocal   bool  `protobuf:"varint,9,opt,name=packet_local,json=packetLocal,proto3" json:"packet_local,omitempty"`
-	PacketsMin    int64 `protobuf:"varint,10,opt,name=packets_min,json=packetsMin,proto3" json:"packets_min,omitempty"`
-	PacketsMax    int64 `protobuf:"varint,11,opt,name=packets_max,json=packetsMax,proto3" json:"packets_max,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	PacketLocal bool  `protobuf:"varint,9,opt,name=packet_local,json=packetLocal,proto3" json:"packet_local,omitempty"`
+	PacketsMin  int64 `protobuf:"varint,10,opt,name=packets_min,json=packetsMin,proto3" json:"packets_min,omitempty"`
+	PacketsMax  int64 `protobuf:"varint,11,opt,name=packets_max,json=packetsMax,proto3" json:"packets_max,omitempty"`
+	// packet_local also moves on after packets_received_min..packets_received_max
+	// datagrams have arrived since the last move, on any port. 0 turns it off.
+	PacketsReceivedMin int64 `protobuf:"varint,12,opt,name=packets_received_min,json=packetsReceivedMin,proto3" json:"packets_received_min,omitempty"`
+	PacketsReceivedMax int64 `protobuf:"varint,13,opt,name=packets_received_max,json=packetsReceivedMax,proto3" json:"packets_received_max,omitempty"`
+	// When nothing has arrived for resend_after_min..resend_after_max
+	// milliseconds since the last datagram was sent, packet_local sends that one
+	// again from a fresh port. 0 turns it off.
+	ResendAfterMin int64 `protobuf:"varint,14,opt,name=resend_after_min,json=resendAfterMin,proto3" json:"resend_after_min,omitempty"`
+	ResendAfterMax int64 `protobuf:"varint,15,opt,name=resend_after_max,json=resendAfterMax,proto3" json:"resend_after_max,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Config) Reset() {
@@ -139,11 +148,39 @@ func (x *Config) GetPacketsMax() int64 {
 	return 0
 }
 
+func (x *Config) GetPacketsReceivedMin() int64 {
+	if x != nil {
+		return x.PacketsReceivedMin
+	}
+	return 0
+}
+
+func (x *Config) GetPacketsReceivedMax() int64 {
+	if x != nil {
+		return x.PacketsReceivedMax
+	}
+	return 0
+}
+
+func (x *Config) GetResendAfterMin() int64 {
+	if x != nil {
+		return x.ResendAfterMin
+	}
+	return 0
+}
+
+func (x *Config) GetResendAfterMax() int64 {
+	if x != nil {
+		return x.ResendAfterMax
+	}
+	return 0
+}
+
 var File_transport_internet_finalmask_udphop_config_proto protoreflect.FileDescriptor
 
 const file_transport_internet_finalmask_udphop_config_proto_rawDesc = "" +
 	"\n" +
-	"0transport/internet/finalmask/udphop/config.proto\x12(xray.transport.internet.finalmask.udphop\"\xc9\x02\n" +
+	"0transport/internet/finalmask/udphop/config.proto\x12(xray.transport.internet.finalmask.udphop\"\x81\x04\n" +
 	"\x06Config\x12\x14\n" +
 	"\x05local\x18\x02 \x01(\bR\x05local\x12\x16\n" +
 	"\x06remote\x18\x03 \x01(\bR\x06remote\x12\x1f\n" +
@@ -158,7 +195,11 @@ const file_transport_internet_finalmask_udphop_config_proto_rawDesc = "" +
 	" \x01(\x03R\n" +
 	"packetsMin\x12\x1f\n" +
 	"\vpackets_max\x18\v \x01(\x03R\n" +
-	"packetsMaxJ\x04\b\x01\x10\x02B\xa1\x01\n" +
+	"packetsMax\x120\n" +
+	"\x14packets_received_min\x18\f \x01(\x03R\x12packetsReceivedMin\x120\n" +
+	"\x14packets_received_max\x18\r \x01(\x03R\x12packetsReceivedMax\x12(\n" +
+	"\x10resend_after_min\x18\x0e \x01(\x03R\x0eresendAfterMin\x12(\n" +
+	"\x10resend_after_max\x18\x0f \x01(\x03R\x0eresendAfterMaxJ\x04\b\x01\x10\x02B\xa1\x01\n" +
 	",com.xray.transport.internet.finalmask.udphopP\x01ZDgithub.com/GFW-knocker/Xray-core/transport/internet/finalmask/udphop\xaa\x02(Xray.Transport.Internet.Finalmask.Udphopb\x06proto3"
 
 var (

@@ -42,6 +42,40 @@ func TestUDPHopPacketLocal(t *testing.T) {
 		if c.IntervalMin < 5 || c.IntervalMax < 5 {
 			t.Errorf("%s: interval %d-%d", tc.raw, c.IntervalMin, c.IntervalMax)
 		}
+		if c.PacketsReceivedMin != 0 || c.PacketsReceivedMax != 0 {
+			t.Errorf("%s: a received limit nobody asked for: %d-%d", tc.raw, c.PacketsReceivedMin, c.PacketsReceivedMax)
+		}
+	}
+}
+
+func TestUDPHopPacketsReceived(t *testing.T) {
+	for raw, want := range map[string][2]int64{
+		`{"mode": "packetLocal", "packets": "4-6", "packetsReceived": "3-4"}`: {3, 4},
+		`{"mode": "packetLocal", "packetsReceived": 5}`:                       {5, 5},
+	} {
+		c, err := buildUDPHop(t, raw)
+		if err != nil {
+			t.Fatalf("%s: %v", raw, err)
+		}
+		if got := [2]int64{c.PacketsReceivedMin, c.PacketsReceivedMax}; got != want {
+			t.Errorf("%s: got %v, want %v", raw, got, want)
+		}
+	}
+}
+
+func TestUDPHopResendAfter(t *testing.T) {
+	for raw, want := range map[string][2]int64{
+		`{"mode": "packetLocal"}`:                           {0, 0},
+		`{"mode": "packetLocal", "resendAfter": 400}`:       {400, 400},
+		`{"mode": "packetLocal", "resendAfter": "300-400"}`: {300, 400},
+	} {
+		c, err := buildUDPHop(t, raw)
+		if err != nil {
+			t.Fatalf("%s: %v", raw, err)
+		}
+		if got := [2]int64{c.ResendAfterMin, c.ResendAfterMax}; got != want {
+			t.Errorf("%s: got %v, want %v", raw, got, want)
+		}
 	}
 }
 
@@ -50,6 +84,10 @@ func TestUDPHopPacketLocalRejected(t *testing.T) {
 		`{"mode": "packetLocal,intervalLocal"}`,
 		`{"mode": "packetLocal", "packets": "0-5"}`,
 		`{"mode": "intervalLocal", "packets": 8}`,
+		`{"mode": "packetLocal", "packetsReceived": "0-4"}`,
+		`{"mode": "intervalLocal", "packetsReceived": 4}`,
+		`{"mode": "packetLocal", "resendAfter": 50}`,
+		`{"mode": "intervalLocal", "resendAfter": 400}`,
 	} {
 		if _, err := buildUDPHop(t, raw); err == nil {
 			t.Errorf("%s: built, want an error", raw)
