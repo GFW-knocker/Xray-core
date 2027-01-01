@@ -3,9 +3,9 @@ package version
 import "fmt"
 
 const (
-	Major byte = 26
-	Minor byte = 12
-	Patch byte = 31
+	Major byte = 27
+	Minor byte = 1
+	Patch byte = 1
 )
 
 func String() string {
